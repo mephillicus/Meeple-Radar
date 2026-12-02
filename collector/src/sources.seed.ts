@@ -9,7 +9,7 @@ export const SOURCES: Source[] = [
   { id: 'pendragon',     name: 'Pendragon Game Studio', kind: 'woocommerce', baseUrl: 'https://www.pendragongamestudio.com', defaultPublisher: 'Pendragon Game Studio', enabled: true },
   { id: 'dungeondice',   name: 'DungeonDice',          kind: 'headless',    baseUrl: 'https://www.dungeondice.it',       enabled: true },  // Cloudflare: risponde 403 a fetch/headless, ma accetta curl; spec in html/dungeondice.ts
   { id: 'magicmerchant', name: 'Magic Merchant',       kind: 'headless',    baseUrl: 'https://magicmerchant.it',         enabled: false }, // Cloudflare managed challenge: blocca fetch/curl e il reader Jina AI → resta disabilitata
-  { id: 'uplay',         name: 'uplay.it',             kind: 'headless',    baseUrl: 'https://www.uplay.it',             enabled: true }, // Cloudflare: usa relay Jina AI con JINA_API_KEY + rate-limiter; spec in html/uplay.ts
+  { id: 'uplay',         name: 'uplay.it',             kind: 'headless',    baseUrl: 'https://www.uplay.it',             enabled: false }, // Sospesa su richiesta utente (Cloudflare + catalogo misto non-giochi); spec in html/uplay.ts
   { id: 'boardhouse',    name: 'BoardHouse Store',      kind: 'shopify',    baseUrl: 'https://boardhousestore.com',      collection: 'preordini', enabled: true }, // collection preordini: l'intero catalogo sono ~2800 prodotti
   { id: 'supernova',     name: 'Studio Supernova',      kind: 'shopify',     baseUrl: 'https://www.studiosupernova.it',   defaultPublisher: 'Studio Supernova',      enabled: true },   // il dominio senza www ha TLS rotto
   { id: 'littlerocket',  name: 'Little Rocket Games',   kind: 'woocommerce', baseUrl: 'https://www.littlerocketgames.com', defaultPublisher: 'Little Rocket Games',   enabled: true },
