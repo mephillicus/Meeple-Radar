@@ -38,10 +38,18 @@ export type ShopifyFetchOptions = {
   sleep?: (ms: number) => Promise<void>
   maxRetries?: number
   baseDelayMs?: number
+  englishFilterParam?: string
 }
 
 const PAGE_SIZE = 250
+const MAX_ENGLISH_FILTER_PAGES = 100
 const USCITA_TAG_RE = /^uscita\s*:\s*(\d{1,4})([-\/])(\d{1,2})\2(\d{1,4})$/i
+const PRODUCT_GRID_LINK_SELECTOR =
+  '#main-collection-product-grid a[href*="/products/"], #product-grid a[href*="/products/"], .productListing a[href*="/products/"]'
+const PRODUCT_HANDLE_RE = /\/products\/([^/?#]+)/
+const TITLE_ENGLISH_EDITION_RE = /\b(?:edizione\s+inglese|ed\.?\s*inglese|english|eng)\b/i
+const ITALIAN_OR_NEUTRAL_LANG_RE = /italiano|italian|multilingu|indipendente/i
+const ENGLISH_LANG_RE = /\b(?:inglese|english)\b/i
 
 function toValidIsoDate(year: number, month: number, day: number): string | undefined {
   if (month < 1 || month > 12 || day < 1 || day > 31) return undefined
@@ -102,28 +110,108 @@ export function hasPreorderSignal(product: Pick<ShopifyProduct, 'title' | 'body_
   )
 }
 
-export async function extractDateFromHtml(
+export function applyEnglishEditionSuffix(title: string, isEnglish: boolean): string {
+  const trimmed = title.trim()
+  if (!isEnglish || !trimmed) return title
+  if (TITLE_ENGLISH_EDITION_RE.test(trimmed)) return title
+  return `${trimmed} (EDIZIONE INGLESE)`
+}
+
+export function detectEnglishFromProductHtml($: cheerio.CheerioAPI): boolean {
+  let sawEnglish = false
+  let sawItalianOrNeutral = false
+
+  $('[data-tip]').each((_, el) => {
+    const tip = $(el).attr('data-tip') ?? ''
+    if (!/lingua/i.test(tip)) return
+    if (ITALIAN_OR_NEUTRAL_LANG_RE.test(tip)) sawItalianOrNeutral = true
+    if (ENGLISH_LANG_RE.test(tip)) sawEnglish = true
+  })
+
+  $('small').each((_, el) => {
+    if ($(el).text().trim().toLowerCase() !== 'lingua') return
+    const siblingText = $(el).parent().find('b, strong').text().trim()
+    if (!siblingText) return
+    if (ITALIAN_OR_NEUTRAL_LANG_RE.test(siblingText)) sawItalianOrNeutral = true
+    if (ENGLISH_LANG_RE.test(siblingText)) sawEnglish = true
+  })
+
+  return sawEnglish && !sawItalianOrNeutral
+}
+
+export async function fetchEnglishHandlesFromFilter(
+  base: string,
+  collection: string | undefined,
+  englishFilterParam: string,
+  fetchText: TextFetcher,
+  acquireHtmlSlot: () => Promise<void>,
+): Promise<Set<string>> {
+  const handles = new Set<string>()
+  const collectionPath = collection
+    ? `/collections/${encodeURIComponent(collection)}`
+    : '/collections/all'
+  const sep = englishFilterParam.includes('?') ? '&' : '?'
+
+  for (let page = 1; page <= MAX_ENGLISH_FILTER_PAGES; page++) {
+    try {
+      await acquireHtmlSlot()
+      const html = await fetchText(`${base}${collectionPath}${sep}${englishFilterParam}&page=${page}`)
+      if (!html) break
+      const $ = cheerio.load(html)
+      const pageHandles = new Set<string>()
+      $(PRODUCT_GRID_LINK_SELECTOR).each((_, el) => {
+        const href = $(el).attr('href') ?? ''
+        const m = PRODUCT_HANDLE_RE.exec(href)
+        if (m?.[1]) pageHandles.add(m[1])
+      })
+      if (pageHandles.size === 0) break
+      let added = 0
+      for (const h of pageHandles) {
+        if (!handles.has(h)) {
+          handles.add(h)
+          added++
+        }
+      }
+      if (added === 0) break
+    } catch {
+      break
+    }
+  }
+  return handles
+}
+
+async function extractHtmlDetails(
   url: string,
   fetchText: TextFetcher,
   acquireHtmlSlot: () => Promise<void>,
-): Promise<string | undefined> {
+): Promise<{ releaseDate?: string; isEnglish: boolean }> {
   try {
     await acquireHtmlSlot()
     const html = await fetchText(url)
-    if (!html) return undefined
+    if (!html) return { isEnglish: false }
     const $ = cheerio.load(html)
+    const isEnglish = detectEnglishFromProductHtml($)
     $('script, style, noscript, header, nav, footer').remove()
     for (const selector of HTML_DATE_CONTAINERS) {
       const el = $(selector)
       if (el.length === 0) continue
       const date = extractReleaseDate(el.text())
-      if (date) return date
+      if (date) return { releaseDate: date, isEnglish }
     }
     const bodyText = $('body').length > 0 ? $('body').text() : $.text()
-    return extractReleaseDate(bodyText) ?? undefined
+    return { releaseDate: extractReleaseDate(bodyText) ?? undefined, isEnglish }
   } catch {
-    return undefined
+    return { isEnglish: false }
   }
+}
+
+export async function extractDateFromHtml(
+  url: string,
+  fetchText: TextFetcher,
+  acquireHtmlSlot: () => Promise<void>,
+): Promise<string | undefined> {
+  const { releaseDate } = await extractHtmlDetails(url, fetchText, acquireHtmlSlot)
+  return releaseDate
 }
 
 export async function fetchShopifyProducts(
@@ -173,6 +261,16 @@ export async function fetchShopifyProducts(
     sleep: opts?.sleep,
   })
 
+  const englishHandles = opts?.englishFilterParam
+    ? await fetchEnglishHandlesFromFilter(
+        base,
+        collection,
+        opts.englishFilterParam,
+        fetchHtmlText,
+        acquireHtmlSlot,
+      )
+    : null
+
   const out: RawProduct[] = []
   for (let page = 1; ; page++) {
     const rawJson = await fetchJsonText(`${base}${path}?limit=${PAGE_SIZE}&page=${page}`)
@@ -190,6 +288,8 @@ export async function fetchShopifyProducts(
 
       const variant = p.variants?.find((v) => v.available === true) ?? p.variants?.[0]
       const available = variant?.available
+      const handle = p.handle ?? ''
+      let isEnglish = Boolean(handle && englishHandles?.has(handle))
 
       let releaseDateRaw =
         extractReleaseDateFromTags(p.tags) ??
@@ -197,14 +297,14 @@ export async function fetchShopifyProducts(
         undefined
 
       if (!releaseDateRaw && (isPreordini || (available !== false && hasPreorderSignal(p)))) {
-        const handle = p.handle ?? ''
         if (handle) {
-          const htmlDate = await extractDateFromHtml(
+          const htmlDetails = await extractHtmlDetails(
             `${base}/products/${handle}`,
             fetchHtmlText,
             acquireHtmlSlot,
           )
-          if (htmlDate) releaseDateRaw = htmlDate
+          if (htmlDetails.releaseDate) releaseDateRaw = htmlDetails.releaseDate
+          if (htmlDetails.isEnglish) isEnglish = true
         }
       }
 
@@ -217,10 +317,12 @@ export async function fetchShopifyProducts(
         availabilityRaw = available === undefined ? undefined : String(available)
       }
 
+      const title = applyEnglishEditionSuffix(p.title ?? '', isEnglish)
+
       const parsed = RawProductSchema.safeParse({
         externalId: String(p.id),
-        title: p.title ?? '',
-        url: `${base}/products/${p.handle ?? ''}`,
+        title,
+        url: `${base}/products/${handle}`,
         priceRaw: variant?.price,
         currencyRaw: 'EUR',
         availabilityRaw,

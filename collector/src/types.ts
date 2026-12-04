@@ -60,6 +60,8 @@ export type Source = {
   enabled: boolean
   collection?: string
   defaultPublisher?: string
+  // Query param Shopify per filtrare i prodotti in lingua inglese (es. 'filter.p.m.custom.lingua_testo=Inglese')
+  englishFilterParam?: string
 }
 
 export type SourceMetrics = {

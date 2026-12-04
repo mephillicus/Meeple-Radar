@@ -1,9 +1,12 @@
 import { expect, test } from 'vitest'
 import {
+  applyEnglishEditionSuffix,
+  detectEnglishFromProductHtml,
   extractDateFromHtml,
   extractReleaseDateFromTags,
   fetchShopifyProducts,
 } from '../../src/adapters/shopify.js'
+import * as cheerio from 'cheerio'
 import fixture from '../fixtures/shopify-products.json' with { type: 'json' }
 
 const now = new Date('2026-10-22T00:00:00Z')
@@ -423,4 +426,93 @@ test('salta product_type palesemente non giochi da tavolo e mantiene i boardgame
     htmlDelayMs: 0,
   })
   expect(out.map((p) => p.externalId)).toEqual(['11', '12'])
+})
+
+test('applyEnglishEditionSuffix aggiunge (EDIZIONE INGLESE) solo quando manca già', () => {
+  expect(applyEnglishEditionSuffix("Don't Starve: The Board Game", true)).toBe(
+    "Don't Starve: The Board Game (EDIZIONE INGLESE)",
+  )
+  expect(applyEnglishEditionSuffix("The Old King's Crown - Edizione Inglese", true)).toBe(
+    "The Old King's Crown - Edizione Inglese",
+  )
+  expect(applyEnglishEditionSuffix('Brass (ENG)', true)).toBe('Brass (ENG)')
+  expect(applyEnglishEditionSuffix('Gioco Italiano', false)).toBe('Gioco Italiano')
+})
+
+test('detectEnglishFromProductHtml riconosce i badge lingua di BoardHouse e ignora italiano/multilingua', () => {
+  const engHtml = `<div><button class="bhi__item" data-tip="Lingua: Inglese"></button><div><b>Inglese</b><small>Lingua</small></div></div>`
+  const itaHtml = `<div><button class="bhi__item" data-tip="Lingua: Italiano"></button><div><b>Italiano</b><small>Lingua</small></div></div>`
+  const multiHtml = `<div><button class="bhi__item" data-tip="Lingua: Inglese / Italiano"></button></div>`
+  expect(detectEnglishFromProductHtml(cheerio.load(engHtml))).toBe(true)
+  expect(detectEnglishFromProductHtml(cheerio.load(itaHtml))).toBe(false)
+  expect(detectEnglishFromProductHtml(cheerio.load(multiHtml))).toBe(false)
+})
+
+test('englishFilterParam etichetta i prodotti inglesi dalla griglia filtrata senza duplicare il suffisso', async () => {
+  const bhHttp = async (url: string) => {
+    if (url.includes('filter.p.m.custom.lingua_testo=Inglese&page=1')) {
+      return {
+        status: 200,
+        json: async () => ({}),
+        text: async () => `
+          <header><a href="/products/gioco-italiano">Header link ignorato</a></header>
+          <ul id="main-collection-product-grid">
+            <li><a href="/products/dont-starve-the-board-game-1">Don't Starve</a></li>
+            <li><a href="/products/old-kings-crown">Old King's Crown</a></li>
+          </ul>`,
+      }
+    }
+    if (url.includes('filter.p.m.custom.lingua_testo=Inglese&page=2')) {
+      return {
+        status: 200,
+        json: async () => ({}),
+        text: async () => `<ul id="main-collection-product-grid"></ul>`,
+      }
+    }
+    if (url.includes('/collections/preordini/products.json')) {
+      return {
+        status: 200,
+        json: async () => ({
+          products: [
+            {
+              id: 101,
+              title: "Don't Starve: The Board Game",
+              handle: 'dont-starve-the-board-game-1',
+              tags: ['uscita:10-30-2027'],
+              variants: [{ price: '99.90', available: true }],
+            },
+            {
+              id: 102,
+              title: "The Old King's Crown - Edizione Inglese",
+              handle: 'old-kings-crown',
+              tags: ['uscita:10-30-2027'],
+              variants: [{ price: '69.99', available: true }],
+            },
+            {
+              id: 103,
+              title: 'Gioco Italiano',
+              handle: 'gioco-italiano',
+              tags: ['uscita:10-30-2027'],
+              variants: [{ price: '49.90', available: true }],
+            },
+          ],
+        }),
+        text: async () => '',
+      }
+    }
+    return { status: 404, json: async () => ({}), text: async () => '' }
+  }
+
+  const out = await fetchShopifyProducts('https://boardhousestore.com', bhHttp, 'preordini', now, {
+    htmlDelayMs: 0,
+    englishFilterParam: 'filter.p.m.custom.lingua_testo=Inglese',
+  })
+
+  expect(out.find((p) => p.externalId === '101')?.title).toBe(
+    "Don't Starve: The Board Game (EDIZIONE INGLESE)",
+  )
+  expect(out.find((p) => p.externalId === '102')?.title).toBe(
+    "The Old King's Crown - Edizione Inglese",
+  )
+  expect(out.find((p) => p.externalId === '103')?.title).toBe('Gioco Italiano')
 })

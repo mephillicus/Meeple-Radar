@@ -14,7 +14,10 @@ import { getSharedFetcher } from './headless/fetch.js'
 
 export function buildRegistry(http?: HttpClient, gameFinder?: GameFinder): Record<SourceKind, Adapter> {
   return {
-    shopify: (source) => fetchShopifyProducts(source.baseUrl, http, source.collection),
+    shopify: (source) =>
+      fetchShopifyProducts(source.baseUrl, http, source.collection, undefined, {
+        englishFilterParam: source.englishFilterParam,
+      }),
     woocommerce: (source) => fetchWooCommerceProducts(source.baseUrl, 'EUR', http),
     wordpress: (source) => fetchWordPressProducts(source.baseUrl, http),
     html: async (source) => {
