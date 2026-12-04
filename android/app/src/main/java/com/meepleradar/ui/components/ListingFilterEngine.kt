@@ -26,6 +26,7 @@ data class ListingFilterState(
     val hideUndated: Boolean = false,
     val hidePriceless: Boolean = false,
     val hideSeen: Boolean = false,
+    val hideEnglish: Boolean = false,
     val onlyDiscounted: Boolean = false,
     val selectedAvailability: Set<AvailabilityStatus> = AvailabilityStatus.entries.toSet(),
     val searchQuery: String = "",
@@ -34,6 +35,15 @@ data class ListingFilterState(
 )
 
 private val ALL_AVAILABILITY_STATUSES: Set<AvailabilityStatus> = AvailabilityStatus.entries.toSet()
+
+private val ENGLISH_EDITION_REGEX = Regex(
+    """\b(?:edizione\s+inglese|ed\.?\s*inglese|english\s+edition|english|eng)\b""",
+    RegexOption.IGNORE_CASE,
+)
+
+fun isEnglishEdition(item: IncomingItem): Boolean =
+    ENGLISH_EDITION_REGEX.containsMatchIn(item.title) ||
+        (item.lookupTitle?.let { ENGLISH_EDITION_REGEX.containsMatchIn(it) } == true)
 
 fun maxDiscountPct(item: IncomingItem): Double? =
     item.offers.mapNotNull { it.priceDropPct }.filter { it >= 5.0 }.maxOrNull()
@@ -58,6 +68,7 @@ fun filterAndSortListings(
         val dateMatch = !state.hideUndated || item.releaseDate != null
         val priceMatch = !state.hidePriceless || item.offers.any { it.price != null }
         val seenMatch = !state.hideSeen || !item.isSeen
+        val englishMatch = !state.hideEnglish || !isEnglishEdition(item)
         val discountMatch = !state.onlyDiscounted || maxDiscountPct(item) != null
         val availabilityMatch = if (allAvailabilitySelected) {
             true
@@ -78,7 +89,7 @@ fun filterAndSortListings(
         }
         val newlyAddedMatch = !state.showOnlyNewlyAdded || item.isNewlyAdded
 
-        sourceMatch && dateMatch && priceMatch && seenMatch && discountMatch &&
+        sourceMatch && dateMatch && priceMatch && seenMatch && englishMatch && discountMatch &&
             availabilityMatch && searchMatch && newlyAddedMatch
     }
 

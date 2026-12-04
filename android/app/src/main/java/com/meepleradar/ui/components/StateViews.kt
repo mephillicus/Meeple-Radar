@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -458,6 +459,49 @@ fun ScreenHeader(
 }
 
 @Composable
+fun EnglishFilterPill(
+    hideEnglish: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val activeBg = MaterialTheme.colorScheme.primary
+    val inactiveBg = MaterialTheme.colorScheme.surfaceVariant
+    val textColor = if (hideEnglish) {
+        MaterialTheme.colorScheme.onPrimary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Surface(
+        shape = CircleShape,
+        color = if (hideEnglish) activeBg else inactiveBg,
+        border = BorderStroke(
+            1.dp,
+            if (hideEnglish) activeBg else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+        ),
+        modifier = modifier
+            .height(34.dp)
+            .clickable(onClick = onToggle),
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "EN",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
+                maxLines = 1,
+                softWrap = false,
+                textDecoration = if (hideEnglish) TextDecoration.LineThrough else TextDecoration.None,
+                color = textColor,
+            )
+        }
+    }
+}
+
+@Composable
 fun UnseenFilterPill(
     unseenCount: Int,
     hideSeen: Boolean,
@@ -589,10 +633,12 @@ fun HideFilterChipsSection(
     hideUndated: Boolean,
     hidePriceless: Boolean,
     hideSeen: Boolean,
+    hideEnglish: Boolean = false,
     onlyDiscounted: Boolean = false,
     onToggleUndated: () -> Unit,
     onTogglePriceless: () -> Unit,
     onToggleSeen: () -> Unit,
+    onToggleEnglish: (() -> Unit)? = null,
     onToggleDiscounted: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -613,6 +659,9 @@ fun HideFilterChipsSection(
             add(Triple("🚫📅 Data", hideUndated, onToggleUndated))
             add(Triple("🚫€ Prezzo", hidePriceless, onTogglePriceless))
             add(Triple("🚫👁 Visti", hideSeen, onToggleSeen))
+            if (onToggleEnglish != null) {
+                add(Triple("🚫EN", hideEnglish, onToggleEnglish))
+            }
         }
 
         Row(

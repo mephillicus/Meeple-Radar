@@ -54,6 +54,9 @@ class NewsViewModel(
     private val _hideSeen = MutableStateFlow(false)
     val hideSeen: StateFlow<Boolean> = _hideSeen.asStateFlow()
 
+    private val _hideEnglish = MutableStateFlow(false)
+    val hideEnglish: StateFlow<Boolean> = _hideEnglish.asStateFlow()
+
     private val _onlyDiscounted = MutableStateFlow(false)
     val onlyDiscounted: StateFlow<Boolean> = _onlyDiscounted.asStateFlow()
 
@@ -109,6 +112,16 @@ class NewsViewModel(
 
     fun toggleHideSeen() {
         _hideSeen.value = !_hideSeen.value
+        updateFilteredState()
+    }
+
+    fun toggleHideEnglish() {
+        _hideEnglish.value = !_hideEnglish.value
+        updateFilteredState()
+    }
+
+    fun setHideEnglish(hide: Boolean) {
+        _hideEnglish.value = hide
         updateFilteredState()
     }
 
@@ -283,6 +296,7 @@ class NewsViewModel(
         _hideUndated.value = false
         _hidePriceless.value = false
         _hideSeen.value = false
+        _hideEnglish.value = false
         _onlyDiscounted.value = false
         _selectedAvailability.value = AvailabilityStatus.entries.toSet()
         _sortOption.value = ListingSortOption.DEFAULT
@@ -338,6 +352,7 @@ class NewsViewModel(
                 hideUndated = _hideUndated.value,
                 hidePriceless = _hidePriceless.value,
                 hideSeen = _hideSeen.value,
+                hideEnglish = _hideEnglish.value,
                 onlyDiscounted = _onlyDiscounted.value,
                 selectedAvailability = _selectedAvailability.value,
                 searchQuery = _searchQuery.value,

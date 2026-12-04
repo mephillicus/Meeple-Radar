@@ -165,7 +165,7 @@ class DefaultListingRepository(
     private val clockMs: () -> Long = System::currentTimeMillis,
 ) : ListingRepository {
 
-    private val _newlyAddedCount = MutableStateFlow(localCacheStore?.newlyAddedCount() ?: 0)
+    private val _newlyAddedCount = MutableStateFlow(0)
     private val _preorderCount = MutableStateFlow(0)
     private val _lastDbModifiedTimestamp = MutableStateFlow(localCacheStore?.lastModifiedTimestamp() ?: 0L)
     private val _unreadAlertCount = MutableStateFlow(0)
@@ -245,7 +245,7 @@ class DefaultListingRepository(
             onProgress = onProgress,
         )
         val preorders = all.filter { it.releaseDate != null && !it.releaseDate.isBefore(today) }
-        _preorderCount.value = preorders.size
+        _preorderCount.value = preorders.count { it.isNewlyAdded }
         return preorders
     }
 
@@ -1290,6 +1290,11 @@ class DefaultListingRepository(
                         listing.productId?.let { "product:$it" in ignoredKeys } == true
                 }
                 if (isIgnored) return@count false
+
+                val hasNewlyAdded = groupListings.any { listing ->
+                    listing.id in db.newlyAddedListingIds || isWithin24Hours(listing.firstSeenAt, today)
+                }
+                if (!hasNewlyAdded) return@count false
 
                 val futureDate = groupListings.mapNotNull { it.releaseDate }.filter { !it.isBefore(today) }.minOrNull()
                 val releaseDate = futureDate

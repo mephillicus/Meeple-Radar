@@ -729,8 +729,11 @@ class DefaultListingRepositoryTest {
     @Test
     fun `forceRefresh incrementa catalogRevisionFlow aggiorna preorderCountFlow e Action SEEN non notifica`() = runTest {
         val preorderByListing = listing(id = 1, gameId = 5, title = "Preordine Listing", releaseDate = today.plusDays(10))
-        val preorderByProduct = listing(id = 2, gameId = 6, title = "Preordine Product", releaseDate = null).copy(productId = 20L)
+            .copy(firstSeenAt = today.toString())
+        val preorderByProduct = listing(id = 2, gameId = 6, title = "Preordine Product", releaseDate = null)
+            .copy(productId = 20L, firstSeenAt = today.toString())
         val ignoredPreorder = listing(id = 3, gameId = 7, title = "Preordine Ignorato", releaseDate = today.plusDays(15))
+            .copy(firstSeenAt = today.toString())
         val pastListing = listing(id = 4, gameId = 8, title = "Gia Uscito", releaseDate = today.minusDays(5))
         val productFuture = Product(
             id = 20L,
@@ -775,6 +778,40 @@ class DefaultListingRepositoryTest {
         // Azioni di stato (FAVORITE / IGNORED) notificano gli altri tab
         repository.setAction("game:5", Action.FAVORITE)
         assertEquals(3L, repository.catalogRevisionFlow().value)
+    }
+
+    @Test
+    fun `preorderCountFlow conta solo i nuovi inserimenti preordine come il filtro in alto`() = runTest {
+        val oldPreorder = listing(id = 1, gameId = 5, title = "Vecchio Preordine", releaseDate = today.plusDays(10))
+            .copy(firstSeenAt = today.minusDays(5).toString())
+        val newPreorder = listing(id = 2, gameId = 6, title = "Nuovo Preordine", releaseDate = today.plusDays(12))
+            .copy(firstSeenAt = today.toString())
+
+        val api = object : SupabaseApi {
+            override suspend fun listings(): List<Listing> = listOf(oldPreorder, newPreorder)
+            override suspend fun games(): List<Game> = listOf(game(5, "G5"), game(6, "G6"))
+            override suspend fun sources(): List<Source> = listOf(Source("s1", "Store Uno"))
+            override suspend fun products(): List<Product> = emptyList()
+            override suspend fun userActions(): List<UserActionRow> = emptyList()
+            override suspend fun insertAction(row: UserActionRow) = Unit
+            override suspend fun saveGameToDatabase(item: IncomingItem, selectedListingIdsToLink: List<Long>): Long? = null
+        }
+
+        val cache = FakeLocalCacheStore(
+            CachedDatabase(
+                listings = listOf(oldPreorder, newPreorder),
+                games = listOf(game(5, "G5"), game(6, "G6")),
+                sources = listOf(Source("s1", "Store Uno")),
+                newlyAddedListingIds = setOf(2L),
+                newlyAddedCount = 1,
+            ),
+        )
+        val repository = DefaultListingRepository(api, FakeFavoriteStore(), cache)
+
+        val preorders = repository.preorderItems(today)
+        assertEquals(2, preorders.size)
+        assertEquals(1, preorders.count { it.isNewlyAdded })
+        assertEquals(1, repository.preorderCountFlow().value)
     }
 
     @Test

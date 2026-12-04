@@ -75,6 +75,7 @@ fun ListingFilterDrawerOverlay(
     hideUndated: Boolean,
     hidePriceless: Boolean,
     hideSeen: Boolean,
+    hideEnglish: Boolean = false,
     onlyDiscounted: Boolean = false,
     selectedAvailability: Set<AvailabilityStatus>,
     sortOption: ListingSortOption,
@@ -90,6 +91,7 @@ fun ListingFilterDrawerOverlay(
     onReset: () -> Unit,
     onClose: () -> Unit,
     onSortOptionChange: ((ListingSortOption) -> Unit)? = null,
+    onHideEnglishChange: ((Boolean) -> Unit)? = null,
     ignoredCount: Int = 0,
     onManageIgnored: (() -> Unit)? = null,
     unreadAlertCount: Int = 0,
@@ -119,6 +121,7 @@ fun ListingFilterDrawerOverlay(
                     hideUndated = hideUndated,
                     hidePriceless = hidePriceless,
                     hideSeen = hideSeen,
+                    hideEnglish = hideEnglish,
                     onlyDiscounted = onlyDiscounted,
                     selectedAvailability = selectedAvailability,
                     sortOption = sortOption,
@@ -126,6 +129,7 @@ fun ListingFilterDrawerOverlay(
                     onReset = onReset,
                     onClose = onClose,
                     onSortOptionChange = onSortOptionChange,
+                    onHideEnglishChange = onHideEnglishChange,
                     ignoredCount = ignoredCount,
                     onManageIgnored = onManageIgnored,
                     unreadAlertCount = unreadAlertCount,
@@ -145,6 +149,7 @@ fun ListingFilterDrawerContent(
     hideUndated: Boolean,
     hidePriceless: Boolean,
     hideSeen: Boolean,
+    hideEnglish: Boolean = false,
     onlyDiscounted: Boolean = false,
     selectedAvailability: Set<AvailabilityStatus>,
     sortOption: ListingSortOption,
@@ -160,6 +165,7 @@ fun ListingFilterDrawerContent(
     onReset: () -> Unit,
     onClose: () -> Unit,
     onSortOptionChange: ((ListingSortOption) -> Unit)? = null,
+    onHideEnglishChange: ((Boolean) -> Unit)? = null,
     ignoredCount: Int = 0,
     onManageIgnored: (() -> Unit)? = null,
     unreadAlertCount: Int = 0,
@@ -172,6 +178,7 @@ fun ListingFilterDrawerContent(
     var localHideUndated by remember(hideUndated) { mutableStateOf(hideUndated) }
     var localHidePriceless by remember(hidePriceless) { mutableStateOf(hidePriceless) }
     var localHideSeen by remember(hideSeen) { mutableStateOf(hideSeen) }
+    var localHideEnglish by remember(hideEnglish) { mutableStateOf(hideEnglish) }
     var localOnlyDiscounted by remember(onlyDiscounted) { mutableStateOf(onlyDiscounted) }
     var localSortOption by remember(sortOption) { mutableStateOf(sortOption) }
     var localSelectedSources by remember(selectedSources, sources) {
@@ -195,6 +202,7 @@ fun ListingFilterDrawerContent(
         localHideUndated,
         localHidePriceless,
         localHideSeen,
+        localHideEnglish,
         localOnlyDiscounted,
         localSortOption,
         localSelectedSources,
@@ -206,6 +214,7 @@ fun ListingFilterDrawerContent(
         if (localHideUndated) count++
         if (localHidePriceless) count++
         if (localHideSeen) count++
+        if (localHideEnglish) count++
         if (localOnlyDiscounted) count++
         if (sources.isNotEmpty() && localSelectedSources.size < sources.size) count++
         if (localAvailability.size < AvailabilityStatus.entries.size) count++
@@ -383,10 +392,14 @@ fun ListingFilterDrawerContent(
                     hideUndated = localHideUndated,
                     hidePriceless = localHidePriceless,
                     hideSeen = localHideSeen,
+                    hideEnglish = localHideEnglish,
                     onlyDiscounted = localOnlyDiscounted,
                     onToggleUndated = { localHideUndated = !localHideUndated },
                     onTogglePriceless = { localHidePriceless = !localHidePriceless },
                     onToggleSeen = { localHideSeen = !localHideSeen },
+                    onToggleEnglish = if (onHideEnglishChange != null) {
+                        { localHideEnglish = !localHideEnglish }
+                    } else null,
                     onToggleDiscounted = { localOnlyDiscounted = !localOnlyDiscounted },
                 )
 
@@ -598,6 +611,7 @@ fun ListingFilterDrawerContent(
                     }
                     Button(
                         onClick = {
+                            onHideEnglishChange?.invoke(localHideEnglish)
                             onApply(
                                 sourcesForApply(),
                                 localHideUndated,

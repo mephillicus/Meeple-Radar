@@ -199,4 +199,21 @@ class ListingFilterEngineTest {
         )
         assertEquals(listOf("big", "small"), discountedOnly.map { it.key })
     }
+
+    @Test
+    fun `hideEnglish rimuove le edizioni inglesi e mantiene i giochi italiani`() {
+        val ita = item("ita", "Brass: Birmingham")
+        val edIng = item("en1", "Don't Starve: The Board Game (EDIZIONE INGLESE)")
+        val edIngDash = item("en2", "The Old King's Crown - Edizione Inglese")
+        val engParen = item("en3", "Root (ENG)")
+        val englishWord = item("en4", "Arcs English Edition")
+
+        val all = listOf(ita, edIng, edIngDash, engParen, englishWord)
+        val filtered = filterAndSortListings(
+            items = all,
+            state = ListingFilterState(hideEnglish = true),
+            today = today,
+        )
+        assertEquals(listOf("ita"), filtered.map { it.key })
+    }
 }

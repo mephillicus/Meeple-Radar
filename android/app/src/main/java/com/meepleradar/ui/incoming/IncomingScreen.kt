@@ -60,6 +60,7 @@ import com.meepleradar.ui.components.ScreenHeader
 import com.meepleradar.ui.components.SyncProgressCard
 import com.meepleradar.ui.components.SyncProgressState
 import com.meepleradar.ui.components.SyncSummaryDialog
+import com.meepleradar.ui.components.EnglishFilterPill
 import com.meepleradar.ui.components.UnseenFilterPill
 import com.meepleradar.ui.components.isAlphabetical
 
@@ -82,6 +83,7 @@ fun IncomingScreen(
     val hideUndated by vm.hideUndated.collectAsStateWithLifecycle()
     val hidePriceless by vm.hidePriceless.collectAsStateWithLifecycle()
     val hideSeen by vm.hideSeen.collectAsStateWithLifecycle()
+    val hideEnglish by vm.hideEnglish.collectAsStateWithLifecycle()
     val onlyDiscounted by vm.onlyDiscounted.collectAsStateWithLifecycle()
     val selectedAvailability by vm.selectedAvailability.collectAsStateWithLifecycle()
     val sortOption by vm.sortOption.collectAsStateWithLifecycle()
@@ -106,7 +108,7 @@ fun IncomingScreen(
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             val selSources = selectedSources
-            val hasActiveFilters = hideUndated || hidePriceless || hideSeen || onlyDiscounted ||
+            val hasActiveFilters = hideUndated || hidePriceless || hideSeen || hideEnglish || onlyDiscounted ||
                 sortOption != ListingSortOption.DEFAULT ||
                 (selSources != null && selSources.size < sources.size) ||
                 selectedAvailability.size < AvailabilityStatus.entries.size
@@ -159,6 +161,11 @@ fun IncomingScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        EnglishFilterPill(
+                            hideEnglish = hideEnglish,
+                            onToggle = { vm.toggleHideEnglish() },
+                        )
+
                         UnseenFilterPill(
                             unseenCount = unseenCount,
                             hideSeen = hideSeen,
@@ -285,10 +292,12 @@ fun IncomingScreen(
             hideUndated = hideUndated,
             hidePriceless = hidePriceless,
             hideSeen = hideSeen,
+            hideEnglish = hideEnglish,
             onlyDiscounted = onlyDiscounted,
             selectedAvailability = selectedAvailability,
             sortOption = sortOption,
             onSortOptionChange = vm::setSortOption,
+            onHideEnglishChange = vm::setHideEnglish,
             ignoredCount = ignoredItems.size,
             onManageIgnored = {
                 isFilterDrawerOpen = false

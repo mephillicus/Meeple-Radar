@@ -61,6 +61,7 @@ import com.meepleradar.ui.components.ScreenHeader
 import com.meepleradar.ui.components.SyncProgressCard
 import com.meepleradar.ui.components.SyncProgressState
 import com.meepleradar.ui.components.SyncSummaryDialog
+import com.meepleradar.ui.components.EnglishFilterPill
 import com.meepleradar.ui.components.UnseenFilterPill
 import com.meepleradar.ui.components.isAlphabetical
 
@@ -81,6 +82,7 @@ fun PreordersScreen(
     val hideUndated by vm.hideUndated.collectAsStateWithLifecycle()
     val hidePriceless by vm.hidePriceless.collectAsStateWithLifecycle()
     val hideSeen by vm.hideSeen.collectAsStateWithLifecycle()
+    val hideEnglish by vm.hideEnglish.collectAsStateWithLifecycle()
     val onlyDiscounted by vm.onlyDiscounted.collectAsStateWithLifecycle()
     val selectedAvailability by vm.selectedAvailability.collectAsStateWithLifecycle()
     val sortOption by vm.sortOption.collectAsStateWithLifecycle()
@@ -104,7 +106,7 @@ fun PreordersScreen(
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             val selSources = selectedSources
-            val hasActiveFilters = hideUndated || hidePriceless || hideSeen || onlyDiscounted ||
+            val hasActiveFilters = hideUndated || hidePriceless || hideSeen || hideEnglish || onlyDiscounted ||
                 sortOption != ListingSortOption.DEFAULT ||
                 (selSources != null && selSources.size < sources.size) ||
                 selectedAvailability.size < AvailabilityStatus.entries.size
@@ -144,6 +146,11 @@ fun PreordersScreen(
                                 )
                             }
                         }
+
+                        EnglishFilterPill(
+                            hideEnglish = hideEnglish,
+                            onToggle = { vm.toggleHideEnglish() },
+                        )
 
                         UnseenFilterPill(
                             unseenCount = unseenCount,
@@ -266,10 +273,12 @@ fun PreordersScreen(
             hideUndated = hideUndated,
             hidePriceless = hidePriceless,
             hideSeen = hideSeen,
+            hideEnglish = hideEnglish,
             onlyDiscounted = onlyDiscounted,
             selectedAvailability = selectedAvailability,
             sortOption = sortOption,
             onSortOptionChange = vm::setSortOption,
+            onHideEnglishChange = vm::setHideEnglish,
             alertsVm = alertsVm,
             onOpenAlertItem = onOpenAlertItem,
             onApply = { newSources, newHideUndated, newHidePriceless, newHideSeen, newOnlyDiscounted, newAvail, newSort ->
