@@ -3,7 +3,7 @@ import type { TextFetcher } from '../http.js'
 import { createMinIntervalLimiter } from '../relay.js'
 import { extractProduct } from './extract.js'
 
-export type DiscoveredProduct = { url: string; releaseDate?: string }
+export type DiscoveredProduct = { url: string; releaseDate?: string; availability?: string }
 
 export type HtmlSourceSpec = {
   discover: (fetchText: TextFetcher) => Promise<DiscoveredProduct[]>
@@ -60,6 +60,14 @@ export async function collectHtmlProducts(args: {
       if (!product) continue
       if (product.releaseDateRaw === undefined && item.releaseDate !== undefined) {
         product.releaseDateRaw = item.releaseDate
+      }
+      if (
+        item.availability !== undefined &&
+        (product.availabilityRaw === undefined ||
+          /^https?:\/\/schema\.org\/InStock$/i.test(product.availabilityRaw.trim()) ||
+          /^InStock$/i.test(product.availabilityRaw.trim()))
+      ) {
+        product.availabilityRaw = item.availability
       }
       results[i] = product
     }
