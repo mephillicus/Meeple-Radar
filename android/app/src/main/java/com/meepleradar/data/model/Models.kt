@@ -152,3 +152,25 @@ data class CandidateListingLink(
     val isUnlinked: Boolean,
     val isSelected: Boolean = isUnlinked,
 )
+
+data class SourceAdditionCount(
+    val sourceId: String,
+    val sourceName: String,
+    val addedCount: Int,
+)
+
+enum class SyncMode {
+    INCREMENTAL,
+    FULL,
+    INITIAL,
+    OFFLINE_FALLBACK,
+}
+
+data class SyncReport(
+    val totalAdded: Int,
+    val addedBySource: List<SourceAdditionCount>,
+    val updatedCount: Int = 0,
+    val syncMode: SyncMode,
+    val timestampMs: Long = System.currentTimeMillis(),
+)
+

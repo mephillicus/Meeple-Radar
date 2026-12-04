@@ -6,9 +6,11 @@ import com.meepleradar.data.model.Action
 import com.meepleradar.data.model.AvailabilityStatus
 import com.meepleradar.data.model.IncomingItem
 import com.meepleradar.data.model.Source
+import com.meepleradar.data.model.SyncReport
 import com.meepleradar.data.repo.ListingRepository
 import com.meepleradar.ui.components.ListingFilterState
 import com.meepleradar.ui.components.ListingSortOption
+import com.meepleradar.ui.components.SyncProgressState
 import com.meepleradar.ui.components.filterAndSortListings
 import java.time.LocalDate
 import kotlin.coroutines.cancellation.CancellationException
@@ -73,6 +75,12 @@ class PreordersViewModel(
     private val _unseenCount = MutableStateFlow(0)
     val unseenCount: StateFlow<Int> = _unseenCount.asStateFlow()
 
+    private val _syncProgress = MutableStateFlow<SyncProgressState>(SyncProgressState.Idle)
+    val syncProgress: StateFlow<SyncProgressState> = _syncProgress.asStateFlow()
+
+    private val _syncSummary = MutableStateFlow<SyncReport?>(null)
+    val syncSummary: StateFlow<SyncReport?> = _syncSummary.asStateFlow()
+
     private var rawItems: List<IncomingItem> = emptyList()
     private var rawFavorites: Set<String> = emptySet()
     private var hasLoaded: Boolean = false
@@ -129,25 +137,40 @@ class PreordersViewModel(
         }
     }
 
+    fun dismissSyncSummary() {
+        _syncSummary.value = null
+    }
+
     fun refresh(showLoadingState: Boolean = true) {
+        if (_isRefreshing.value) return
         loadJob?.cancel()
         if (showLoadingState) {
             _state.value = PreordersUiState.Loading
         }
         _isRefreshing.value = true
+        _syncProgress.value = SyncProgressState.Progress(0, "Avvio sincronizzazione…")
         loadJob = viewModelScope.launch {
             try {
-                rawItems = repo.refreshPreorderItems(today)
+                rawItems = repo.refreshPreorderItems(
+                    today = today,
+                    onProgress = { percent, message ->
+                        _syncProgress.value = SyncProgressState.Progress(percent, message)
+                    },
+                )
                 rawFavorites = repo.favoriteKeys(today)
                 _sources.value = runCatching { repo.sources() }.getOrDefault(_sources.value)
                 loadedCacheTimestamp = repo.lastDbModifiedTimestamp()
                 lastObservedRevision = repo.catalogRevisionFlow().value
                 hasLoaded = true
                 _newlyAddedCount.value = rawItems.count { it.isNewlyAdded }
+                _syncProgress.value = SyncProgressState.Finished
+                _syncSummary.value = repo.consumeLastSyncReport()
                 updateFilteredState()
             } catch (e: CancellationException) {
+                _syncProgress.value = SyncProgressState.Idle
                 throw e
             } catch (e: Exception) {
+                _syncProgress.value = SyncProgressState.Idle
                 _state.value = PreordersUiState.Error(e.message ?: "Errore di rete")
             } finally {
                 _isRefreshing.value = false

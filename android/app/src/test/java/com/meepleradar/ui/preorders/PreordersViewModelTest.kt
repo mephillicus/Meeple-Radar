@@ -5,7 +5,11 @@ import com.meepleradar.data.model.GameSavePreview
 import com.meepleradar.data.model.IncomingItem
 import com.meepleradar.data.model.ItemKind
 import com.meepleradar.data.model.Source
+import com.meepleradar.data.model.SourceAdditionCount
+import com.meepleradar.data.model.SyncMode
+import com.meepleradar.data.model.SyncReport
 import com.meepleradar.data.repo.ListingRepository
+import com.meepleradar.ui.components.SyncProgressState
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -42,9 +46,11 @@ class PreordersViewModelTest {
         var preorders: List<IncomingItem> = emptyList(),
         var favoriteKeySet: Set<String> = emptySet(),
         var sourceList: List<Source> = emptyList(),
+        var pendingSyncReport: SyncReport? = null,
     ) : ListingRepository {
         val catalogRevision = MutableStateFlow(0L)
         var refreshPreordersCalls = 0
+        val progressEvents = mutableListOf<Pair<Int, String>>()
 
         override suspend fun incoming(
             today: LocalDate,
@@ -70,10 +76,23 @@ class PreordersViewModelTest {
 
         override suspend fun preorderItems(today: LocalDate): List<IncomingItem> = preorders
 
-        override suspend fun refreshPreorderItems(today: LocalDate): List<IncomingItem> {
+        override suspend fun refreshPreorderItems(
+            today: LocalDate,
+            onProgress: ((percent: Int, message: String) -> Unit)?,
+        ): List<IncomingItem> {
             refreshPreordersCalls++
+            onProgress?.invoke(40, "Connessione a Supabase…")
+            progressEvents += 40 to "Connessione a Supabase…"
+            onProgress?.invoke(100, "Sincronizzazione completata!")
+            progressEvents += 100 to "Sincronizzazione completata!"
             catalogRevision.value += 1L
             return preorders
+        }
+
+        override fun consumeLastSyncReport(): SyncReport? {
+            val report = pendingSyncReport
+            pendingSyncReport = null
+            return report
         }
 
         override suspend fun findItem(key: String, today: LocalDate): IncomingItem? =
@@ -143,18 +162,34 @@ class PreordersViewModelTest {
     }
 
     @Test
-    fun `refresh diretto richiama refreshPreorderItems e aggiorna lo stato`() = runTest(dispatcher) {
-        val repo = FakePreordersRepo(preorders = listOf(preorderItem("game:1", "Catan")))
+    fun `refresh diretto richiama refreshPreorderItems propaga avanzamento ed espone il riepilogo`() = runTest(dispatcher) {
+        val report = SyncReport(
+            totalAdded = 2,
+            addedBySource = listOf(SourceAdditionCount("s1", "Store Uno", 2)),
+            syncMode = SyncMode.INCREMENTAL,
+            timestampMs = 1_776_672_000_000L,
+        )
+        val repo = FakePreordersRepo(
+            preorders = listOf(preorderItem("game:1", "Catan")),
+            pendingSyncReport = report,
+        )
         val viewModel = PreordersViewModel(repo, today)
         advanceUntilIdle()
+        assertEquals(null, viewModel.syncSummary.value)
 
         repo.preorders = listOf(preorderItem("game:1", "Catan"), preorderItem("game:3", "Dune"))
         viewModel.refresh(showLoadingState = false)
         advanceUntilIdle()
 
         assertEquals(1, repo.refreshPreordersCalls)
+        assertEquals(2, repo.progressEvents.size)
+        assertEquals(SyncProgressState.Finished, viewModel.syncProgress.value)
+        assertEquals(report, viewModel.syncSummary.value)
         val state = viewModel.state.value as PreordersUiState.Content
         assertEquals(listOf("game:1", "game:3"), state.items.map { it.key })
         assertTrue(!viewModel.isRefreshing.value)
+
+        viewModel.dismissSyncSummary()
+        assertEquals(null, viewModel.syncSummary.value)
     }
 }

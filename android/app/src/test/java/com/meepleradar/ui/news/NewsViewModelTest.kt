@@ -5,7 +5,11 @@ import com.meepleradar.data.model.GameSavePreview
 import com.meepleradar.data.model.IncomingItem
 import com.meepleradar.data.model.ItemKind
 import com.meepleradar.data.model.Source
+import com.meepleradar.data.model.SourceAdditionCount
+import com.meepleradar.data.model.SyncMode
+import com.meepleradar.data.model.SyncReport
 import com.meepleradar.data.repo.ListingRepository
+import com.meepleradar.ui.components.SyncProgressState
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -44,9 +48,11 @@ class NewsViewModelTest {
         var refreshedNews: List<IncomingItem> = news,
         var favorites: Set<String> = emptySet(),
         var timestamp: Long = 100L,
+        var pendingSyncReport: SyncReport? = null,
     ) : ListingRepository {
         var refreshNewsCalled = 0
         var batchSeenCalls = 0
+        val progressEvents = mutableListOf<Pair<Int, String>>()
         private val localSeen = mutableSetOf<String>()
 
         override suspend fun incoming(
@@ -71,11 +77,24 @@ class NewsViewModelTest {
 
         override suspend fun newsItems(today: LocalDate): List<IncomingItem> = news
 
-        override suspend fun refreshNewsItems(today: LocalDate): List<IncomingItem> {
+        override suspend fun refreshNewsItems(
+            today: LocalDate,
+            onProgress: ((percent: Int, message: String) -> Unit)?,
+        ): List<IncomingItem> {
             refreshNewsCalled++
+            onProgress?.invoke(40, "Connessione a Supabase…")
+            progressEvents += 40 to "Connessione a Supabase…"
+            onProgress?.invoke(100, "Sincronizzazione completata!")
+            progressEvents += 100 to "Sincronizzazione completata!"
             news = refreshedNews
             timestamp += 100L
             return refreshedNews
+        }
+
+        override fun consumeLastSyncReport(): SyncReport? {
+            val report = pendingSyncReport
+            pendingSyncReport = null
+            return report
         }
 
         override suspend fun preorderItems(today: LocalDate): List<IncomingItem> = emptyList()
@@ -213,5 +232,37 @@ class NewsViewModelTest {
         val allItems = (vm.state.value as NewsUiState.Content).items
         assertEquals(listOf("game:1", "game:2", "game:3"), allItems.map { it.key })
         assertTrue(allItems.all { it.isSeen })
+    }
+
+    @Test
+    fun `refresh in Novita propaga avanzamento espone riepilogo e consente chiusura`() = runTest(dispatcher) {
+        val report = SyncReport(
+            totalAdded = 4,
+            addedBySource = listOf(
+                SourceAdditionCount("s2", "MagicMerchant", 3),
+                SourceAdditionCount("s1", "DungeonDice", 1),
+            ),
+            syncMode = SyncMode.FULL,
+            timestampMs = 1_776_672_000_000L,
+        )
+        val repo = FakeNewsRepo(
+            news = listOf(item("game:1", "Uno")),
+            refreshedNews = listOf(item("game:1", "Uno"), item("game:2", "Due", isNewlyAdded = true)),
+            pendingSyncReport = report,
+        )
+        val vm = NewsViewModel(repo, today)
+        advanceUntilIdle()
+        assertEquals(null, vm.syncSummary.value)
+
+        vm.refresh(showLoadingState = false)
+        advanceUntilIdle()
+
+        assertEquals(1, repo.refreshNewsCalled)
+        assertEquals(2, repo.progressEvents.size)
+        assertEquals(SyncProgressState.Finished, vm.syncProgress.value)
+        assertEquals(report, vm.syncSummary.value)
+
+        vm.dismissSyncSummary()
+        assertEquals(null, vm.syncSummary.value)
     }
 }

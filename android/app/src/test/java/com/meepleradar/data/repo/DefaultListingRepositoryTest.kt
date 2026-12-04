@@ -902,4 +902,114 @@ class DefaultListingRepositoryTest {
         assertTrue(shareText.contains("DungeonDice"))
         assertTrue(shareText.contains("https://example.com/brass"))
     }
+
+    @Test
+    fun `sync incrementale calcola aggiunte per fonte esclude accessori conteggia aggiornati ed e one-shot`() = runTest {
+        val baseTimeMs = 1_776_600_000_000L
+        val existingListing = listing(id = 1, gameId = 10, title = "Catan").copy(sourceId = "s1", price = 35.0)
+        val updatedExistingListing = existingListing.copy(price = 29.9)
+        val addedS1 = listing(id = 2, gameId = 11, title = "Brass").copy(sourceId = "s1")
+        val addedS2a = listing(id = 3, gameId = 12, title = "Dune").copy(sourceId = "s2")
+        val addedS2b = listing(id = 4, gameId = 13, title = "Ark Nova").copy(sourceId = "s2")
+        val addedAccessory = listing(id = 5, gameId = null, title = "Bustine protettive Dragon Shield").copy(sourceId = "s2")
+
+        val sources = listOf(
+            Source("s1", "DungeonDice"),
+            Source("s2", "MagicMerchant"),
+            Source("s3", "Fantasia Store"),
+        )
+
+        val api = object : SupabaseApi {
+            override suspend fun listings(): List<Listing> = emptyList()
+            override suspend fun listingsUpdatedSince(sinceIso: String): List<Listing> =
+                listOf(updatedExistingListing, addedS1, addedS2a, addedS2b, addedAccessory)
+            override suspend fun games(): List<Game> = emptyList()
+            override suspend fun gamesUpdatedSince(sinceIso: String): List<Game> = emptyList()
+            override suspend fun sources(): List<Source> = sources
+            override suspend fun products(): List<Product> = emptyList()
+            override suspend fun productsUpdatedSince(sinceIso: String): List<Product> = emptyList()
+            override suspend fun userActions(): List<UserActionRow> = emptyList()
+            override suspend fun insertAction(row: UserActionRow) = Unit
+            override suspend fun saveGameToDatabase(item: IncomingItem, selectedListingIdsToLink: List<Long>): Long? = null
+        }
+
+        val cache = FakeLocalCacheStore(
+            CachedDatabase(
+                listings = listOf(existingListing),
+                games = listOf(game(10, "Catan")),
+                sources = sources,
+                lastIncrementalSyncAt = "2026-04-19T00:00:00Z",
+                lastFullSyncAt = baseTimeMs,
+            ),
+        )
+        val repository = DefaultListingRepository(
+            api = api,
+            favoriteStore = FakeFavoriteStore(),
+            localCacheStore = cache,
+            clockMs = { baseTimeMs + 60_000L },
+        )
+
+        val progressSteps = mutableListOf<Int>()
+        repository.refreshNewsItems(today) { percent, _ -> progressSteps += percent }
+
+        assertTrue(progressSteps.containsAll(listOf(10, 25, 40, 85, 95, 100)))
+
+        val report = repository.consumeLastSyncReport()
+        assertEquals(com.meepleradar.data.model.SyncMode.INCREMENTAL, report?.syncMode)
+        assertEquals(3, report?.totalAdded)
+        assertEquals(1, report?.updatedCount)
+        assertEquals(
+            listOf(
+                com.meepleradar.data.model.SourceAdditionCount("s2", "MagicMerchant", 2),
+                com.meepleradar.data.model.SourceAdditionCount("s1", "DungeonDice", 1),
+            ),
+            report?.addedBySource,
+        )
+        // Lettura one-shot: la seconda chiamata restituisce null
+        assertEquals(null, repository.consumeLastSyncReport())
+    }
+
+    @Test
+    fun `sync fallito per rete offline produce report OFFLINE_FALLBACK e refreshPreorderItems propaga progress`() = runTest {
+        val baseTimeMs = 1_776_600_000_000L
+        val existingListing = listing(id = 1, gameId = 10, title = "Preordine Futuro", releaseDate = today.plusDays(10))
+
+        val api = object : SupabaseApi {
+            override suspend fun listings(): List<Listing> = throw java.io.IOException("offline")
+            override suspend fun listingsUpdatedSince(sinceIso: String): List<Listing> = throw java.io.IOException("offline")
+            override suspend fun games(): List<Game> = emptyList()
+            override suspend fun sources(): List<Source> = listOf(Source("s1", "DungeonDice"))
+            override suspend fun products(): List<Product> = emptyList()
+            override suspend fun userActions(): List<UserActionRow> = emptyList()
+            override suspend fun insertAction(row: UserActionRow) = Unit
+            override suspend fun saveGameToDatabase(item: IncomingItem, selectedListingIdsToLink: List<Long>): Long? = null
+        }
+
+        val cache = FakeLocalCacheStore(
+            CachedDatabase(
+                listings = listOf(existingListing),
+                games = listOf(game(10, "Preordine Futuro")),
+                sources = listOf(Source("s1", "DungeonDice")),
+                lastIncrementalSyncAt = "2026-04-19T00:00:00Z",
+                lastFullSyncAt = baseTimeMs,
+            ),
+        )
+        val repository = DefaultListingRepository(
+            api = api,
+            favoriteStore = FakeFavoriteStore(),
+            localCacheStore = cache,
+            clockMs = { baseTimeMs + 60_000L },
+        )
+
+        val progressSteps = mutableListOf<Int>()
+        val items = repository.refreshPreorderItems(today) { percent, _ -> progressSteps += percent }
+
+        assertEquals(1, items.size)
+        assertTrue(progressSteps.containsAll(listOf(10, 25, 40, 95, 100)))
+
+        val report = repository.consumeLastSyncReport()
+        assertEquals(com.meepleradar.data.model.SyncMode.OFFLINE_FALLBACK, report?.syncMode)
+        assertEquals(0, report?.totalAdded)
+        assertTrue(report?.addedBySource.orEmpty().isEmpty())
+    }
 }

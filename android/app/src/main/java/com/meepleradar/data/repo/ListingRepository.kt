@@ -12,12 +12,17 @@ import com.meepleradar.data.model.ListingBestPrice
 import com.meepleradar.data.model.PriceHistoryEntry
 import com.meepleradar.data.model.Product
 import com.meepleradar.data.model.Source
+import com.meepleradar.data.model.SourceAdditionCount
+import com.meepleradar.data.model.SyncMode
+import com.meepleradar.data.model.SyncReport
 import com.meepleradar.data.model.UserAlert
 import com.meepleradar.data.remote.SupabaseApi
 import com.meepleradar.data.remote.UserActionRow
 import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -51,17 +56,25 @@ interface ListingRepository {
 
     suspend fun newsItems(today: LocalDate): List<IncomingItem>
 
-    suspend fun refreshNewsItems(today: LocalDate): List<IncomingItem> {
-        incoming(today, forceRefresh = true)
+    suspend fun refreshNewsItems(
+        today: LocalDate,
+        onProgress: ((percent: Int, message: String) -> Unit)? = null,
+    ): List<IncomingItem> {
+        incoming(today, forceRefresh = true, onProgress = onProgress)
         return newsItems(today)
     }
 
     suspend fun preorderItems(today: LocalDate): List<IncomingItem>
 
-    suspend fun refreshPreorderItems(today: LocalDate): List<IncomingItem> {
-        incoming(today, forceRefresh = true)
+    suspend fun refreshPreorderItems(
+        today: LocalDate,
+        onProgress: ((percent: Int, message: String) -> Unit)? = null,
+    ): List<IncomingItem> {
+        incoming(today, forceRefresh = true, onProgress = onProgress)
         return preorderItems(today)
     }
+
+    fun consumeLastSyncReport(): SyncReport? = null
 
     suspend fun findItem(key: String, today: LocalDate): IncomingItem?
 
@@ -175,6 +188,10 @@ class DefaultListingRepository(
     @Volatile
     private var cachedUserAlerts: List<UserAlert> = emptyList()
 
+    private val lastSyncReportRef = AtomicReference<SyncReport?>(null)
+
+    override fun consumeLastSyncReport(): SyncReport? = lastSyncReportRef.getAndSet(null)
+
     override fun unreadAlertCountFlow(): StateFlow<Int> = _unreadAlertCount.asStateFlow()
 
     override fun catalogRevisionFlow(): StateFlow<Long> = _catalogRevision.asStateFlow()
@@ -209,11 +226,24 @@ class DefaultListingRepository(
     override suspend fun preorderItems(today: LocalDate): List<IncomingItem> =
         loadPreorderItems(today, forceRefresh = false)
 
-    override suspend fun refreshPreorderItems(today: LocalDate): List<IncomingItem> =
-        loadPreorderItems(today, forceRefresh = true)
+    override suspend fun refreshPreorderItems(
+        today: LocalDate,
+        onProgress: ((percent: Int, message: String) -> Unit)?,
+    ): List<IncomingItem> =
+        loadPreorderItems(today, forceRefresh = true, onProgress = onProgress)
 
-    private suspend fun loadPreorderItems(today: LocalDate, forceRefresh: Boolean): List<IncomingItem> {
-        val all = incoming(today, includeUndated = false, includePriceless = true, forceRefresh = forceRefresh)
+    private suspend fun loadPreorderItems(
+        today: LocalDate,
+        forceRefresh: Boolean,
+        onProgress: ((percent: Int, message: String) -> Unit)? = null,
+    ): List<IncomingItem> {
+        val all = incoming(
+            today = today,
+            includeUndated = false,
+            includePriceless = true,
+            forceRefresh = forceRefresh,
+            onProgress = onProgress,
+        )
         val preorders = all.filter { it.releaseDate != null && !it.releaseDate.isBefore(today) }
         _preorderCount.value = preorders.size
         return preorders
@@ -222,17 +252,27 @@ class DefaultListingRepository(
     override suspend fun newsItems(today: LocalDate): List<IncomingItem> =
         loadNewsItems(today, forceRefresh = false)
 
-    override suspend fun refreshNewsItems(today: LocalDate): List<IncomingItem> =
-        loadNewsItems(today, forceRefresh = true)
+    override suspend fun refreshNewsItems(
+        today: LocalDate,
+        onProgress: ((percent: Int, message: String) -> Unit)?,
+    ): List<IncomingItem> =
+        loadNewsItems(today, forceRefresh = true, onProgress = onProgress)
 
-    private suspend fun loadNewsItems(today: LocalDate, forceRefresh: Boolean): List<IncomingItem> {
+    private suspend fun loadNewsItems(
+        today: LocalDate,
+        forceRefresh: Boolean,
+        onProgress: ((percent: Int, message: String) -> Unit)? = null,
+    ): List<IncomingItem> {
+        onProgress?.invoke(10, "Verifica azioni utente…")
         val (userActions, db) = coroutineScope {
             val actionsDeferred = async { getUserActions(forceRefresh = forceRefresh) }
-            val dbDeferred = async { ensureDatabase(forceRefresh = forceRefresh) }
+            val dbDeferred = async { ensureDatabase(forceRefresh = forceRefresh, onProgress = onProgress) }
             actionsDeferred.await() to dbDeferred.await()
         }
+        onProgress?.invoke(95, "Elaborazione preferiti e filtri…")
         if (db.listings.isEmpty()) {
             _newlyAddedCount.value = 0
+            onProgress?.invoke(100, "Sincronizzazione completata!")
             return emptyList()
         }
 
@@ -276,6 +316,7 @@ class DefaultListingRepository(
         if (forceRefresh) {
             notifyCatalogUpdated()
         }
+        onProgress?.invoke(100, "Sincronizzazione completata!")
         return news
     }
 
@@ -490,7 +531,7 @@ class DefaultListingRepository(
     }
 
     private fun normalizeLookupTitle(value: String): String =
-        value.lowercase(java.util.Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]+"), "")
+        value.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]+"), "")
 
     override suspend fun incoming(
         today: LocalDate,
@@ -936,6 +977,9 @@ class DefaultListingRepository(
             cached.lastFullSyncAt > 0L &&
             (nowMs - cached.lastFullSyncAt) < FULL_SYNC_INTERVAL_MS
 
+        val previousListings = cached?.listings.orEmpty()
+        val hadPreviousCatalog = previousListings.isNotEmpty()
+
         if (canUseIncremental) {
             onProgress?.invoke(40, "Sincronizzazione incrementale…")
             when (val outcome = fetchIncrementalDelta(incrementalSince)) {
@@ -948,7 +992,7 @@ class DefaultListingRepository(
                         products = outcome.snapshot.products,
                         fallbackIso = incrementalSince,
                     )
-                    return withContext(Dispatchers.IO) {
+                    val updatedDb = withContext(Dispatchers.IO) {
                         localCacheStore.mergeDelta(
                             deltaListings = outcome.snapshot.listings,
                             deltaGames = outcome.snapshot.games,
@@ -957,9 +1001,28 @@ class DefaultListingRepository(
                             serverWatermarkIso = nextWatermark,
                         ).first
                     }
+                    lastSyncReportRef.set(
+                        buildSyncReport(
+                            previousListings = previousListings,
+                            currentListings = updatedDb.listings,
+                            sources = updatedDb.sources,
+                            syncMode = SyncMode.INCREMENTAL,
+                            timestampMs = clockMs(),
+                        ),
+                    )
+                    return updatedDb
                 }
                 DeltaOutcome.NetworkError -> {
                     // Offline o errore transitorio: mantiene la cache locale integra.
+                    lastSyncReportRef.set(
+                        SyncReport(
+                            totalAdded = 0,
+                            addedBySource = emptyList(),
+                            updatedCount = 0,
+                            syncMode = SyncMode.OFFLINE_FALLBACK,
+                            timestampMs = clockMs(),
+                        ),
+                    )
                     return cached
                 }
                 DeltaOutcome.SchemaUnsupported -> {
@@ -970,17 +1033,32 @@ class DefaultListingRepository(
 
         if (forceRefresh || cached == null || cached.listings.isEmpty()) {
             onProgress?.invoke(40, "Connessione a Supabase…")
-            val (remoteListings, remoteGames, remoteSources, remoteProducts) = coroutineScope {
-                val listingsDeferred = async { runCatching { api.listings() }.getOrDefault(cached?.listings.orEmpty()) }
+            val (listingsResult, remoteGames, remoteSources, remoteProducts) = coroutineScope {
+                val listingsDeferred = async { runCatching { api.listings() } }
                 val gamesDeferred = async { runCatching { api.games() }.getOrDefault(cached?.games.orEmpty()) }
                 val sourcesDeferred = async { runCatching { api.sources() }.getOrDefault(cached?.sources.orEmpty()) }
                 val productsDeferred = async { runCatching { api.products() }.getOrDefault(cached?.products.orEmpty()) }
-                RemoteSnapshot(
-                    listings = listingsDeferred.await(),
+                FullSyncFetch(
+                    listingsResult = listingsDeferred.await(),
                     games = gamesDeferred.await(),
                     sources = sourcesDeferred.await(),
                     products = productsDeferred.await(),
                 )
+            }
+
+            val remoteListings = listingsResult.getOrElse {
+                if (forceRefresh) {
+                    lastSyncReportRef.set(
+                        SyncReport(
+                            totalAdded = 0,
+                            addedBySource = emptyList(),
+                            updatedCount = 0,
+                            syncMode = SyncMode.OFFLINE_FALLBACK,
+                            timestampMs = clockMs(),
+                        ),
+                    )
+                }
+                cached?.listings.orEmpty()
             }
 
             onProgress?.invoke(85, "Analisi modifiche e differenze…")
@@ -1016,9 +1094,64 @@ class DefaultListingRepository(
                     lastFullSyncAt = cached?.lastFullSyncAt ?: 0L,
                 )
             }
+
+            if (forceRefresh && listingsResult.isSuccess) {
+                lastSyncReportRef.set(
+                    buildSyncReport(
+                        previousListings = previousListings,
+                        currentListings = cached.listings,
+                        sources = cached.sources,
+                        syncMode = if (hadPreviousCatalog) SyncMode.FULL else SyncMode.INITIAL,
+                        timestampMs = clockMs(),
+                    ),
+                )
+            }
         }
 
         return cached
+    }
+
+    private fun buildSyncReport(
+        previousListings: List<Listing>,
+        currentListings: List<Listing>,
+        sources: List<Source>,
+        syncMode: SyncMode,
+        timestampMs: Long,
+    ): SyncReport {
+        val previousById = previousListings
+            .filterNot { it.isAccessory() }
+            .associateBy { it.id }
+        val currentNonAccessories = currentListings.filterNot { it.isAccessory() }
+        val addedListings = currentNonAccessories.filter { it.id !in previousById }
+        val updatedCount = if (syncMode == SyncMode.INITIAL) {
+            0
+        } else {
+            currentNonAccessories.count { listing ->
+                val previous = previousById[listing.id]
+                previous != null && previous != listing
+            }
+        }
+        val sourcesById = sources.associateBy { it.id }
+        val addedBySource = addedListings
+            .groupBy { it.sourceId }
+            .map { (sourceId, listingsForSource) ->
+                SourceAdditionCount(
+                    sourceId = sourceId,
+                    sourceName = sourcesById[sourceId]?.name?.takeIf(String::isNotBlank) ?: sourceId,
+                    addedCount = listingsForSource.size,
+                )
+            }
+            .sortedWith(
+                compareByDescending<SourceAdditionCount> { it.addedCount }
+                    .thenBy { it.sourceName.lowercase(Locale.ROOT) },
+            )
+        return SyncReport(
+            totalAdded = addedListings.size,
+            addedBySource = addedBySource,
+            updatedCount = updatedCount,
+            syncMode = syncMode,
+            timestampMs = timestampMs,
+        )
     }
 
     private suspend fun fetchIncrementalDelta(sinceIso: String): DeltaOutcome = try {
@@ -1203,6 +1336,13 @@ class DefaultListingRepository(
 
     private data class RemoteSnapshot(
         val listings: List<Listing>,
+        val games: List<Game>,
+        val sources: List<Source>,
+        val products: List<Product>,
+    )
+
+    private data class FullSyncFetch(
+        val listingsResult: Result<List<Listing>>,
         val games: List<Game>,
         val sources: List<Source>,
         val products: List<Product>,

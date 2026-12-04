@@ -58,6 +58,9 @@ import com.meepleradar.ui.components.MarkAllSeenButton
 import com.meepleradar.ui.components.MarkAllSeenConfirmDialog
 import com.meepleradar.ui.components.ScreenContentInsets
 import com.meepleradar.ui.components.ScreenHeader
+import com.meepleradar.ui.components.SyncProgressCard
+import com.meepleradar.ui.components.SyncProgressState
+import com.meepleradar.ui.components.SyncSummaryDialog
 import com.meepleradar.ui.components.UnseenFilterPill
 import com.meepleradar.ui.components.isAlphabetical
 
@@ -85,6 +88,8 @@ fun NewsScreen(
     val showOnlyNewlyAdded by vm.showOnlyNewlyAdded.collectAsStateWithLifecycle()
     val newlyAddedCount by vm.newlyAddedCount.collectAsStateWithLifecycle()
     val unseenCount by vm.unseenCount.collectAsStateWithLifecycle()
+    val syncProgress by vm.syncProgress.collectAsStateWithLifecycle()
+    val syncSummary by vm.syncSummary.collectAsStateWithLifecycle()
 
     var isFilterDrawerOpen by remember { mutableStateOf(false) }
     var showMarkAllSeenDialog by remember { mutableStateOf(false) }
@@ -106,7 +111,7 @@ fun NewsScreen(
 
             ScreenHeader(
                 title = "Novità",
-                onRefresh = { vm.refresh() },
+                onRefresh = { vm.refresh(showLoadingState = state !is NewsUiState.Content) },
                 trailingContent = {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -163,13 +168,15 @@ fun NewsScreen(
                             horizontalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             IconButton(
-                                onClick = { vm.refresh() },
+                                onClick = { vm.refresh(showLoadingState = state !is NewsUiState.Content) },
+                                enabled = !isRefreshing,
                                 modifier = Modifier.size(30.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Refresh,
                                     contentDescription = "Aggiorna",
-                                    tint = if (hasActiveFilters) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = (if (hasActiveFilters) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                                        .copy(alpha = if (isRefreshing) 0.45f else 1f),
                                     modifier = Modifier.size(15.dp),
                                 )
                             }
@@ -195,6 +202,10 @@ fun NewsScreen(
                 placeholder = "Cerca nelle novità...",
                 onQueryChange = vm::setSearchQuery,
             )
+
+            if (syncProgress is SyncProgressState.Progress) {
+                SyncProgressCard(progress = syncProgress as SyncProgressState.Progress)
+            }
 
             when (val current = state) {
                 NewsUiState.Loading -> LoadingView()
@@ -289,6 +300,13 @@ fun NewsScreen(
                 vm.markAllAsSeen()
             },
             onDismiss = { showMarkAllSeenDialog = false },
+        )
+    }
+
+    syncSummary?.let { report ->
+        SyncSummaryDialog(
+            report = report,
+            onDismiss = vm::dismissSyncSummary,
         )
     }
 }

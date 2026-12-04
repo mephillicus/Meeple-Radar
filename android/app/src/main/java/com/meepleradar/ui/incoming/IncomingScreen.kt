@@ -20,12 +20,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -39,7 +36,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -61,6 +57,9 @@ import com.meepleradar.ui.components.MarkAllSeenConfirmDialog
 import com.meepleradar.ui.components.MeepleVector
 import com.meepleradar.ui.components.ScreenContentInsets
 import com.meepleradar.ui.components.ScreenHeader
+import com.meepleradar.ui.components.SyncProgressCard
+import com.meepleradar.ui.components.SyncProgressState
+import com.meepleradar.ui.components.SyncSummaryDialog
 import com.meepleradar.ui.components.UnseenFilterPill
 import com.meepleradar.ui.components.isAlphabetical
 
@@ -87,6 +86,7 @@ fun IncomingScreen(
     val selectedAvailability by vm.selectedAvailability.collectAsStateWithLifecycle()
     val sortOption by vm.sortOption.collectAsStateWithLifecycle()
     val syncProgress by vm.syncProgress.collectAsStateWithLifecycle()
+    val syncSummary by vm.syncSummary.collectAsStateWithLifecycle()
     val searchQueryState by vm.searchQuery.collectAsStateWithLifecycle()
     val ignoredItems by vm.ignoredItems.collectAsStateWithLifecycle()
     val newlyAddedCount by vm.newlyAddedCountFlow.collectAsStateWithLifecycle()
@@ -113,7 +113,7 @@ fun IncomingScreen(
 
             ScreenHeader(
                 title = "Lista",
-                onRefresh = { vm.refresh() },
+                onRefresh = { vm.refresh(showLoadingState = state !is IncomingUiState.Content) },
                 titleContent = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -182,13 +182,15 @@ fun IncomingScreen(
                             horizontalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             IconButton(
-                                onClick = { vm.refresh() },
+                                onClick = { vm.refresh(showLoadingState = state !is IncomingUiState.Content) },
+                                enabled = !isRefreshing,
                                 modifier = Modifier.size(30.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Refresh,
                                     contentDescription = "Aggiorna",
-                                    tint = if (hasActiveFilters) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = (if (hasActiveFilters) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                                        .copy(alpha = if (isRefreshing) 0.45f else 1f),
                                     modifier = Modifier.size(15.dp),
                                 )
                             }
@@ -340,55 +342,11 @@ fun IncomingScreen(
             onDismiss = { showMarkAllSeenDialog = false },
         )
     }
-}
 
-@Composable
-fun SyncProgressCard(progress: SyncProgressState.Progress, modifier: Modifier = Modifier) {
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = progress.message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primary,
-                ) {
-                    Text(
-                        text = "${progress.percent}%",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                    )
-                }
-            }
-
-            LinearProgressIndicator(
-                progress = { progress.percent / 100f },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(CircleShape),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.2f),
-            )
-        }
+    syncSummary?.let { report ->
+        SyncSummaryDialog(
+            report = report,
+            onDismiss = vm::dismissSyncSummary,
+        )
     }
 }

@@ -8,7 +8,11 @@ import com.meepleradar.data.model.ItemKind
 import com.meepleradar.data.model.Offer
 import com.meepleradar.data.model.Price
 import com.meepleradar.data.model.Source
+import com.meepleradar.data.model.SourceAdditionCount
+import com.meepleradar.data.model.SyncMode
+import com.meepleradar.data.model.SyncReport
 import com.meepleradar.data.repo.ListingRepository
+import com.meepleradar.ui.components.SyncProgressState
 import java.io.IOException
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
@@ -47,12 +51,23 @@ class IncomingViewModelTest {
         private val favoriteItems: List<IncomingItem> = emptyList(),
         private val failure: Throwable? = null,
         private val actionFailure: Throwable? = null,
+        private var pendingSyncReport: SyncReport? = null,
     ) : ListingRepository {
         val actions = mutableListOf<Pair<String, Action>>()
 
         override suspend fun incoming(today: LocalDate, sourceIds: Set<String>?, includeUndated: Boolean, includePriceless: Boolean, forceRefresh: Boolean, onProgress: ((Int, String) -> Unit)?): List<IncomingItem> {
             failure?.let { throw it }
+            if (forceRefresh) {
+                onProgress?.invoke(40, "Connessione a Supabase…")
+                onProgress?.invoke(100, "Sincronizzazione completata!")
+            }
             return incomingItems
+        }
+
+        override fun consumeLastSyncReport(): SyncReport? {
+            val report = pendingSyncReport
+            pendingSyncReport = null
+            return report
         }
 
         override suspend fun favorites(today: LocalDate, sourceIds: Set<String>?, includeUndated: Boolean, includePriceless: Boolean, forceRefresh: Boolean, onProgress: ((Int, String) -> Unit)?): List<IncomingItem> {
@@ -240,5 +255,37 @@ class IncomingViewModelTest {
 
         val state = viewModel.state.value as IncomingUiState.Content
         assertEquals(listOf("game:2"), state.items.map { it.key })
+    }
+
+    @Test
+    fun `refresh espone il riepilogo delle aggiunte per fonte e dismissSyncSummary lo chiude`() = runTest(dispatcher) {
+        val report = SyncReport(
+            totalAdded = 3,
+            addedBySource = listOf(
+                SourceAdditionCount("s1", "DungeonDice", 2),
+                SourceAdditionCount("s2", "MagicMerchant", 1),
+            ),
+            updatedCount = 1,
+            syncMode = SyncMode.INCREMENTAL,
+            timestampMs = 1_776_672_000_000L,
+        )
+        val viewModel = IncomingViewModel(
+            repo = FakeRepo(
+                incomingItems = listOf(item("game:1", "Catan")),
+                pendingSyncReport = report,
+            ),
+            today = today,
+        )
+        advanceUntilIdle()
+        assertEquals(null, viewModel.syncSummary.value)
+
+        viewModel.refresh(showLoadingState = false)
+        advanceUntilIdle()
+
+        assertEquals(SyncProgressState.Finished, viewModel.syncProgress.value)
+        assertEquals(report, viewModel.syncSummary.value)
+
+        viewModel.dismissSyncSummary()
+        assertEquals(null, viewModel.syncSummary.value)
     }
 }

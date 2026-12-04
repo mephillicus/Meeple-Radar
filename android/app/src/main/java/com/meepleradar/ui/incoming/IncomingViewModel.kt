@@ -6,9 +6,11 @@ import com.meepleradar.data.model.Action
 import com.meepleradar.data.model.AvailabilityStatus
 import com.meepleradar.data.model.IncomingItem
 import com.meepleradar.data.model.Source
+import com.meepleradar.data.model.SyncReport
 import com.meepleradar.data.repo.ListingRepository
 import com.meepleradar.ui.components.ListingFilterState
 import com.meepleradar.ui.components.ListingSortOption
+import com.meepleradar.ui.components.SyncProgressState
 import com.meepleradar.ui.components.filterAndSortListings
 import java.time.LocalDate
 import kotlin.coroutines.cancellation.CancellationException
@@ -25,12 +27,6 @@ sealed interface IncomingUiState {
     data class Error(val message: String) : IncomingUiState
 
     data class Content(val items: List<IncomingItem>, val favorites: Set<String>) : IncomingUiState
-}
-
-sealed interface SyncProgressState {
-    object Idle : SyncProgressState
-    data class Progress(val percent: Int, val message: String) : SyncProgressState
-    object Finished : SyncProgressState
 }
 
 class IncomingViewModel(
@@ -73,6 +69,9 @@ class IncomingViewModel(
 
     private val _syncProgress = MutableStateFlow<SyncProgressState>(SyncProgressState.Idle)
     val syncProgress: StateFlow<SyncProgressState> = _syncProgress.asStateFlow()
+
+    private val _syncSummary = MutableStateFlow<SyncReport?>(null)
+    val syncSummary: StateFlow<SyncReport?> = _syncSummary.asStateFlow()
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -281,7 +280,12 @@ class IncomingViewModel(
         }
     }
 
+    fun dismissSyncSummary() {
+        _syncSummary.value = null
+    }
+
     fun refresh(showLoadingState: Boolean = true) {
+        if (_isRefreshing.value) return
         if (showLoadingState) {
             _state.value = IncomingUiState.Loading
         }
@@ -308,6 +312,7 @@ class IncomingViewModel(
                 lastObservedRevision = repo.catalogRevisionFlow().value
                 hasLoaded = true
                 _syncProgress.value = SyncProgressState.Finished
+                _syncSummary.value = repo.consumeLastSyncReport()
                 updateFilteredState()
             } catch (e: CancellationException) {
                 _syncProgress.value = SyncProgressState.Idle
