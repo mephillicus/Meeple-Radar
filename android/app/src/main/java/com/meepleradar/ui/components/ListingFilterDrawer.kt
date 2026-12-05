@@ -5,9 +5,20 @@ import android.content.res.Configuration
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,6 +55,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +79,9 @@ import com.meepleradar.ui.alerts.openAppNotificationSettings
 import com.meepleradar.ui.alerts.sendTestNotification
 import com.meepleradar.ui.alerts.sharePlainText
 import com.meepleradar.ui.theme.MeepleRadarTheme
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun ListingFilterDrawerOverlay(
@@ -100,45 +115,100 @@ fun ListingFilterDrawerOverlay(
     onOpenAlertItem: ((String) -> Unit)? = null,
     initialTab: Int = 0,
 ) {
+    val coroutineScope = rememberCoroutineScope()
+    val visibilityState = remember { MutableTransitionState(false) }
+    var isClosing by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        visibilityState.targetState = true
+    }
+
+    fun closeAnimated(afterClose: (() -> Unit)? = null) {
+        if (isClosing) return
+        isClosing = true
+        visibilityState.targetState = false
+        coroutineScope.launch {
+            delay(220.milliseconds)
+            onClose()
+            afterClose?.invoke()
+        }
+    }
+
     Popup(
-        onDismissRequest = onClose,
+        onDismissRequest = { closeAnimated() },
         properties = PopupProperties(focusable = true, clippingEnabled = false),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.5f))
-                .clickable(onClick = onClose),
-        ) {
-            ModalDrawerSheet(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .width(348.dp)
-                    .clickable(enabled = false) {},
+        Box(modifier = Modifier.fillMaxSize()) {
+            AnimatedVisibility(
+                visibleState = visibilityState,
+                enter = fadeIn(animationSpec = tween(durationMillis = 240)),
+                exit = fadeOut(animationSpec = tween(durationMillis = 200)),
             ) {
-                ListingFilterDrawerContent(
-                    sources = sources,
-                    selectedSources = selectedSources,
-                    hideUndated = hideUndated,
-                    hidePriceless = hidePriceless,
-                    hideSeen = hideSeen,
-                    hideEnglish = hideEnglish,
-                    onlyDiscounted = onlyDiscounted,
-                    selectedAvailability = selectedAvailability,
-                    sortOption = sortOption,
-                    onApply = onApply,
-                    onReset = onReset,
-                    onClose = onClose,
-                    onSortOptionChange = onSortOptionChange,
-                    onHideEnglishChange = onHideEnglishChange,
-                    ignoredCount = ignoredCount,
-                    onManageIgnored = onManageIgnored,
-                    unreadAlertCount = unreadAlertCount,
-                    onOpenAlerts = onOpenAlerts,
-                    alertsVm = alertsVm,
-                    onOpenAlertItem = onOpenAlertItem,
-                    initialTab = initialTab,
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.5f))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { closeAnimated() },
+                        ),
                 )
+            }
+
+            AnimatedVisibility(
+                visibleState = visibilityState,
+                enter = slideInHorizontally(
+                    animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                ) { -it },
+                exit = slideOutHorizontally(
+                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                ) { -it },
+            ) {
+                ModalDrawerSheet(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .width(348.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            enabled = false,
+                        ) {},
+                ) {
+                    ListingFilterDrawerContent(
+                        sources = sources,
+                        selectedSources = selectedSources,
+                        hideUndated = hideUndated,
+                        hidePriceless = hidePriceless,
+                        hideSeen = hideSeen,
+                        hideEnglish = hideEnglish,
+                        onlyDiscounted = onlyDiscounted,
+                        selectedAvailability = selectedAvailability,
+                        sortOption = sortOption,
+                        onApply = { src, undated, priceless, seen, discounted, avail, sort ->
+                            closeAnimated {
+                                onApply(src, undated, priceless, seen, discounted, avail, sort)
+                            }
+                        },
+                        onReset = { closeAnimated { onReset() } },
+                        onClose = { closeAnimated() },
+                        onSortOptionChange = onSortOptionChange,
+                        onHideEnglishChange = onHideEnglishChange,
+                        ignoredCount = ignoredCount,
+                        onManageIgnored = onManageIgnored?.let { fn ->
+                            { closeAnimated { fn() } }
+                        },
+                        unreadAlertCount = unreadAlertCount,
+                        onOpenAlerts = onOpenAlerts?.let { fn ->
+                            { closeAnimated { fn() } }
+                        },
+                        alertsVm = alertsVm,
+                        onOpenAlertItem = onOpenAlertItem?.let { fn ->
+                            { key -> closeAnimated { fn(key) } }
+                        },
+                        initialTab = initialTab,
+                    )
+                }
             }
         }
     }
@@ -294,81 +364,101 @@ fun ListingFilterDrawerContent(
 
         HorizontalDivider()
 
-        when {
-            alertsVm != null && selectedTab == 1 -> {
-                val alerts by alertsVm.alerts.collectAsStateWithLifecycle()
-                val isLoading by alertsVm.isLoading.collectAsStateWithLifecycle()
-                AlertsPanelSection(
-                    alerts = alerts,
-                    isLoading = isLoading,
-                    onMarkRead = alertsVm::markRead,
-                    onMarkAllRead = alertsVm::markAllRead,
-                    onOpenAlert = { alert ->
-                        alertsVm.markRead(alert)
-                        alert.itemKeyOrNull()?.let { key ->
-                            onClose()
-                            onOpenAlertItem?.invoke(key)
-                        }
-                    },
-                    showMarkAllButton = true,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
-            alertsVm != null && selectedTab == 2 -> {
-                val preferences by alertsVm.preferences.collectAsStateWithLifecycle()
-                val diagnostics by alertsVm.diagnostics.collectAsStateWithLifecycle()
-                val context = LocalContext.current
-                var permissionDeniedBanner by remember {
-                    mutableStateOf(!NotificationHelper.canPostNotifications(context))
+        val activeDrawerTab = if (alertsVm != null) selectedTab else 0
+        AnimatedContent(
+            targetState = activeDrawerTab,
+            modifier = Modifier.weight(1f),
+            transitionSpec = {
+                val dir = if (targetState > initialState) 1 else -1
+                (slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { (it * 0.12f * dir).toInt() } +
+                    fadeIn(tween(180))) togetherWith
+                    (slideOutHorizontally(tween(180, easing = FastOutSlowInEasing)) { (-it * 0.12f * dir).toInt() } +
+                        fadeOut(tween(140)))
+            },
+            label = "DrawerTabContent",
+        ) { currentTab ->
+            when {
+                alertsVm != null && currentTab == 1 -> {
+                    val alerts by alertsVm.alerts.collectAsStateWithLifecycle()
+                    val isLoading by alertsVm.isLoading.collectAsStateWithLifecycle()
+                    AlertsPanelSection(
+                        alerts = alerts,
+                        isLoading = isLoading,
+                        onMarkRead = alertsVm::markRead,
+                        onMarkAllRead = alertsVm::markAllRead,
+                        onOpenAlert = { alert ->
+                            alertsVm.markRead(alert)
+                            alert.itemKeyOrNull()?.let { key ->
+                                if (onOpenAlertItem != null) {
+                                    onOpenAlertItem.invoke(key)
+                                } else {
+                                    onClose()
+                                }
+                            }
+                        },
+                        showMarkAllButton = true,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
-                val notificationPermissionLauncher = rememberLauncherForActivityResult(
-                    contract = ActivityResultContracts.RequestPermission(),
-                ) { granted ->
-                    permissionDeniedBanner = !granted
-                    alertsVm.setBackgroundSyncEnabled(true)
+
+                alertsVm != null && currentTab == 2 -> {
+                    val preferences by alertsVm.preferences.collectAsStateWithLifecycle()
+                    val diagnostics by alertsVm.diagnostics.collectAsStateWithLifecycle()
+                    val context = LocalContext.current
+                    var permissionDeniedBanner by remember {
+                        mutableStateOf(!NotificationHelper.canPostNotifications(context))
+                    }
+                    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+                        contract = ActivityResultContracts.RequestPermission(),
+                    ) { granted ->
+                        permissionDeniedBanner = !granted
+                        alertsVm.setBackgroundSyncEnabled(true)
+                    }
+
+                    SettingsPanelSection(
+                        preferences = preferences,
+                        diagnostics = diagnostics,
+                        showPermissionWarning = preferences.backgroundSyncEnabled &&
+                            (permissionDeniedBanner || !NotificationHelper.canPostNotifications(context)),
+                        onOpenSystemNotificationSettings = { openAppNotificationSettings(context) },
+                        onSendTestNotification = { sendTestNotification(context) },
+                        onToggleBackgroundSync = { enabled ->
+                            if (enabled &&
+                                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                !NotificationHelper.canPostNotifications(context)
+                            ) {
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                permissionDeniedBanner = !NotificationHelper.canPostNotifications(context)
+                                alertsVm.setBackgroundSyncEnabled(enabled)
+                            }
+                        },
+                        onSelectSyncInterval = alertsVm::setSyncIntervalHours,
+                        onToggleSyncWifiOnly = alertsVm::setSyncWifiOnly,
+                        onToggleQuietHours = alertsVm::setQuietHoursEnabled,
+                        onSelectThemeMode = alertsVm::setThemeMode,
+                        onToggleDynamicColors = alertsVm::setDynamicColors,
+                        onToggleBackInStock = alertsVm::setNotifyBackInStock,
+                        onTogglePriceDrop = alertsVm::setNotifyPriceDrop,
+                        onSelectMinPriceDropPct = alertsVm::setMinPriceDropPct,
+                        onToggleNewExpansion = alertsVm::setNotifyNewExpansion,
+                        onToggleNewsDigest = alertsVm::setNotifyNewsDigest,
+                        onForceFullResync = alertsVm::forceFullResync,
+                        onClearMediaCache = alertsVm::clearMediaCache,
+                        onExportFavorites = { alertsVm.exportFavorites { text -> sharePlainText(context, text) } },
+                        ignoredCount = ignoredCount,
+                        onManageIgnored = onManageIgnored,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState()),
+                    )
                 }
 
-                SettingsPanelSection(
-                    preferences = preferences,
-                    diagnostics = diagnostics,
-                    showPermissionWarning = preferences.backgroundSyncEnabled &&
-                        (permissionDeniedBanner || !NotificationHelper.canPostNotifications(context)),
-                    onOpenSystemNotificationSettings = { openAppNotificationSettings(context) },
-                    onSendTestNotification = { sendTestNotification(context) },
-                    onToggleBackgroundSync = { enabled ->
-                        if (enabled &&
-                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                            !NotificationHelper.canPostNotifications(context)
-                        ) {
-                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        } else {
-                            permissionDeniedBanner = !NotificationHelper.canPostNotifications(context)
-                            alertsVm.setBackgroundSyncEnabled(enabled)
-                        }
-                    },
-                    onSelectSyncInterval = alertsVm::setSyncIntervalHours,
-                    onToggleSyncWifiOnly = alertsVm::setSyncWifiOnly,
-                    onToggleQuietHours = alertsVm::setQuietHoursEnabled,
-                    onSelectThemeMode = alertsVm::setThemeMode,
-                    onToggleDynamicColors = alertsVm::setDynamicColors,
-                    onToggleBackInStock = alertsVm::setNotifyBackInStock,
-                    onTogglePriceDrop = alertsVm::setNotifyPriceDrop,
-                    onSelectMinPriceDropPct = alertsVm::setMinPriceDropPct,
-                    onToggleNewExpansion = alertsVm::setNotifyNewExpansion,
-                    onToggleNewsDigest = alertsVm::setNotifyNewsDigest,
-                    onForceFullResync = alertsVm::forceFullResync,
-                    onClearMediaCache = alertsVm::clearMediaCache,
-                    onExportFavorites = { alertsVm.exportFavorites { text -> sharePlainText(context, text) } },
-                    ignoredCount = ignoredCount,
-                    onManageIgnored = onManageIgnored,
-                    modifier = Modifier
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState()),
-                )
-            }
-
-            else -> {
+                else -> {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                 // TAB 0: FILTRI E ORDINAMENTO ULTRA-COMPATTO
                 // Sezione 1: Ordina per (1 sola riga con simboli)
                 Column(
@@ -640,6 +730,8 @@ fun ListingFilterDrawerContent(
                     ) {
                         Text("Applica", style = MaterialTheme.typography.bodySmall)
                     }
+                }
+            }
                 }
             }
         }

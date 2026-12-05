@@ -1,6 +1,17 @@
 package com.meepleradar.ui.components
 
 import android.content.res.Configuration
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -37,15 +48,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -76,6 +91,9 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private const val MAX_VISIBLE_SYNC_CHANGES = 30
 
@@ -151,15 +169,65 @@ fun SyncSummaryDialog(
     onOpenItem: ((String) -> Unit)? = null,
     imageLookup: BoardGameImageLookup? = null,
 ) {
+    val coroutineScope = rememberCoroutineScope()
+    val cardProgress = remember(report) { Animatable(0f) }
+    val medallionScale = remember(report) { Animatable(0.55f) }
+    var isDismissing by remember(report) { mutableStateOf(false) }
+
+    LaunchedEffect(report) {
+        launch {
+            cardProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = 0.76f,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+            )
+        }
+        launch {
+            delay(75.milliseconds)
+            medallionScale.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = 0.52f,
+                    stiffness = Spring.StiffnessMedium,
+                ),
+            )
+        }
+    }
+
+    fun dismissAnimated(afterDismiss: (() -> Unit)? = null) {
+        if (isDismissing) return
+        isDismissing = true
+        coroutineScope.launch {
+            launch {
+                medallionScale.animateTo(
+                    targetValue = 0.78f,
+                    animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+                )
+            }
+            cardProgress.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+            )
+            onDismiss()
+            afterDismiss?.invoke()
+        }
+    }
+
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { dismissAnimated() },
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         SyncSummaryCardContent(
             report = report,
-            onDismiss = onDismiss,
-            onOpenItem = onOpenItem,
+            onDismiss = { dismissAnimated() },
+            onOpenItem = onOpenItem?.let { open ->
+                { itemKey -> dismissAnimated { open(itemKey) } }
+            },
             imageLookup = imageLookup,
+            enterProgress = cardProgress.value,
+            medallionScale = medallionScale.value,
             modifier = Modifier
                 .fillMaxWidth(0.93f)
                 .widthIn(max = 460.dp),
@@ -174,6 +242,8 @@ private fun SyncSummaryCardContent(
     onOpenItem: ((String) -> Unit)?,
     imageLookup: BoardGameImageLookup?,
     modifier: Modifier = Modifier,
+    enterProgress: Float = 1f,
+    medallionScale: Float = 1f,
 ) {
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val isOffline = report.syncMode == SyncMode.OFFLINE_FALLBACK
@@ -235,7 +305,16 @@ private fun SyncSummaryCardContent(
     }
 
     Box(
-        modifier = modifier,
+        modifier = modifier.graphicsLayer {
+            val clamped = enterProgress.coerceIn(0f, 1f)
+            val cardScale = 0.88f + 0.12f * enterProgress
+            alpha = clamped
+            scaleX = cardScale
+            scaleY = cardScale
+            translationY = (1f - enterProgress) * 56.dp.toPx()
+            rotationX = (1f - clamped) * 12f
+            cameraDistance = 14f * density
+        },
         contentAlignment = Alignment.TopCenter,
     ) {
         // Corpo principale della carta da gioco (inizia sotto metà gettone)
@@ -404,28 +483,30 @@ private fun SyncSummaryCardContent(
                                                     modifier = Modifier.weight(1f),
                                                 )
                                             }
-                                            SyncChangedOffersList(
-                                                items = if (selectedTab == 0) report.addedItems else report.updatedItems,
-                                                imageLookup = imageLookup,
-                                                onItemClick = onOpenItem?.let { open ->
-                                                    { itemKey ->
-                                                        onDismiss()
-                                                        open(itemKey)
-                                                    }
+                                            AnimatedContent(
+                                                targetState = selectedTab,
+                                                transitionSpec = {
+                                                    val dir = if (targetState > initialState) 1 else -1
+                                                    (slideInHorizontally(tween(200, easing = FastOutSlowInEasing)) { (it * 0.14f * dir).toInt() } +
+                                                        fadeIn(tween(180))) togetherWith
+                                                        (slideOutHorizontally(tween(180, easing = FastOutSlowInEasing)) { (-it * 0.14f * dir).toInt() } +
+                                                            fadeOut(tween(140)))
                                                 },
-                                            )
+                                                label = "SyncSummaryTabContent",
+                                            ) { activeTab ->
+                                                SyncChangedOffersList(
+                                                    items = if (activeTab == 0) report.addedItems else report.updatedItems,
+                                                    imageLookup = imageLookup,
+                                                    onItemClick = onOpenItem,
+                                                )
+                                            }
                                         }
                                         hasAddedDetail -> {
                                             SectionHeading("GIOCHI AGGIUNTI (${report.addedItems.size})")
                                             SyncChangedOffersList(
                                                 items = report.addedItems,
                                                 imageLookup = imageLookup,
-                                                onItemClick = onOpenItem?.let { open ->
-                                                    { itemKey ->
-                                                        onDismiss()
-                                                        open(itemKey)
-                                                    }
-                                                },
+                                                onItemClick = onOpenItem,
                                             )
                                         }
                                         hasUpdatedDetail -> {
@@ -433,12 +514,7 @@ private fun SyncSummaryCardContent(
                                             SyncChangedOffersList(
                                                 items = report.updatedItems,
                                                 imageLookup = imageLookup,
-                                                onItemClick = onOpenItem?.let { open ->
-                                                    { itemKey ->
-                                                        onDismiss()
-                                                        open(itemKey)
-                                                    }
-                                                },
+                                                onItemClick = onOpenItem,
                                             )
                                         }
                                     }
@@ -451,12 +527,7 @@ private fun SyncSummaryCardContent(
                                     SyncChangedOffersList(
                                         items = report.updatedItems,
                                         imageLookup = imageLookup,
-                                        onItemClick = onOpenItem?.let { open ->
-                                            { itemKey ->
-                                                onDismiss()
-                                                open(itemKey)
-                                            }
-                                        },
+                                        onItemClick = onOpenItem,
                                     )
                                 } else {
                                     Surface(
@@ -532,6 +603,11 @@ private fun SyncSummaryCardContent(
         SyncMeepleMedallion(
             isOffline = isOffline,
             borderColor = if (isOffline) errorColor else goldAccent,
+            modifier = Modifier.graphicsLayer {
+                scaleX = medallionScale
+                scaleY = medallionScale
+                alpha = enterProgress.coerceIn(0f, 1f)
+            },
         )
     }
 }
@@ -540,6 +616,7 @@ private fun SyncSummaryCardContent(
 private fun SyncMeepleMedallion(
     isOffline: Boolean,
     borderColor: Color,
+    modifier: Modifier = Modifier,
 ) {
     val badgeBrush = if (isOffline) {
         Brush.verticalGradient(
@@ -562,7 +639,7 @@ private fun SyncMeepleMedallion(
         shadowElevation = 10.dp,
         border = BorderStroke(2.5.dp, borderColor),
         color = Color.Transparent,
-        modifier = Modifier.size(60.dp),
+        modifier = modifier.size(60.dp),
     ) {
         Box(
             modifier = Modifier

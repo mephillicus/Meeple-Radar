@@ -1,6 +1,20 @@
 package com.meepleradar.ui.nav
 
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -119,7 +134,15 @@ fun MeepleRadarNav(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         bottomBar = {
-            if (currentRoute != ROUTE_DETAIL) {
+            AnimatedVisibility(
+                visible = currentRoute != ROUTE_DETAIL,
+                enter = slideInVertically(
+                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                ) { it } + fadeIn(animationSpec = tween(durationMillis = 220)),
+                exit = slideOutVertically(
+                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                ) { it } + fadeOut(animationSpec = tween(durationMillis = 180)),
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -127,38 +150,50 @@ fun MeepleRadarNav(
                         .navigationBarsPadding(),
                 ) {
                     NavigationBar(windowInsets = WindowInsets(0)) {
+                        val isIncoming = currentRoute == ROUTE_INCOMING
+                        val isNews = currentRoute == ROUTE_NEWS
+                        val isPreorders = currentRoute == ROUTE_PREORDERS
+                        val isFavorites = currentRoute == ROUTE_FAVORITES
+                        val isMyCollection = currentRoute == ROUTE_MY_COLLECTION
+
                         NavigationBarItem(
-                            selected = currentRoute == ROUTE_INCOMING,
+                            selected = isIncoming,
                             onClick = { navController.switchTab(ROUTE_INCOMING) },
-                            icon = { Icon(Icons.Filled.Home, contentDescription = null) },
+                            icon = {
+                                AnimatedNavTabIcon(selected = isIncoming) {
+                                    Icon(Icons.Filled.Home, contentDescription = null)
+                                }
+                            },
                             label = { Text("Lista") },
                         )
                         val newlyAddedCount by container.repository.newlyAddedCountFlow().collectAsStateWithLifecycle()
                         val preorderCount by container.repository.preorderCountFlow().collectAsStateWithLifecycle()
                         NavigationBarItem(
-                            selected = currentRoute == ROUTE_NEWS,
+                            selected = isNews,
                             onClick = { navController.switchTab(ROUTE_NEWS) },
                             icon = {
-                                Box {
-                                    Icon(MeepleVector, contentDescription = null, modifier = Modifier.size(24.dp))
-                                    if (newlyAddedCount > 0) {
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = MaterialTheme.colorScheme.tertiary,
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .offset(x = 10.dp, y = (-4).dp),
-                                        ) {
-                                            Text(
-                                                text = "$newlyAddedCount",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontSize = 9.sp,
-                                                maxLines = 1,
-                                                softWrap = false,
-                                                color = MaterialTheme.colorScheme.onTertiary,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
-                                            )
+                                AnimatedNavTabIcon(selected = isNews) {
+                                    Box {
+                                        Icon(MeepleVector, contentDescription = null, modifier = Modifier.size(24.dp))
+                                        if (newlyAddedCount > 0) {
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = MaterialTheme.colorScheme.tertiary,
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .offset(x = 10.dp, y = (-4).dp),
+                                            ) {
+                                                Text(
+                                                    text = "$newlyAddedCount",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontSize = 9.sp,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    color = MaterialTheme.colorScheme.onTertiary,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -166,36 +201,38 @@ fun MeepleRadarNav(
                             label = { Text("Novità") },
                         )
                         NavigationBarItem(
-                            selected = currentRoute == ROUTE_PREORDERS,
+                            selected = isPreorders,
                             onClick = { navController.switchTab(ROUTE_PREORDERS) },
                             icon = {
-                                Box {
-                                    Icon(
-                                        imageVector = MeepleVector,
-                                        contentDescription = null,
-                                        tint = Color(0xFF3B82F6),
-                                        modifier = Modifier
-                                            .size(24.dp)
-                                            .blur(1.dp),
-                                    )
-                                    if (preorderCount > 0) {
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = MaterialTheme.colorScheme.primary,
+                                AnimatedNavTabIcon(selected = isPreorders) {
+                                    Box {
+                                        Icon(
+                                            imageVector = MeepleVector,
+                                            contentDescription = null,
+                                            tint = Color(0xFF3B82F6),
                                             modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .offset(x = 10.dp, y = (-4).dp),
-                                        ) {
-                                            Text(
-                                                text = "$preorderCount",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontSize = 9.sp,
-                                                maxLines = 1,
-                                                softWrap = false,
-                                                color = MaterialTheme.colorScheme.onPrimary,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
-                                            )
+                                                .size(24.dp)
+                                                .blur(1.dp),
+                                        )
+                                        if (preorderCount > 0) {
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .offset(x = 10.dp, y = (-4).dp),
+                                            ) {
+                                                Text(
+                                                    text = "$preorderCount",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontSize = 9.sp,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    color = MaterialTheme.colorScheme.onPrimary,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -203,15 +240,23 @@ fun MeepleRadarNav(
                             label = { Text("Preordini") },
                         )
                         NavigationBarItem(
-                            selected = currentRoute == ROUTE_FAVORITES,
+                            selected = isFavorites,
                             onClick = { navController.switchTab(ROUTE_FAVORITES) },
-                            icon = { Icon(Icons.Filled.Favorite, contentDescription = null) },
+                            icon = {
+                                AnimatedNavTabIcon(selected = isFavorites) {
+                                    Icon(Icons.Filled.Favorite, contentDescription = null)
+                                }
+                            },
                             label = { Text("Preferiti") },
                         )
                         NavigationBarItem(
-                            selected = currentRoute == ROUTE_MY_COLLECTION,
+                            selected = isMyCollection,
                             onClick = { navController.switchTab(ROUTE_MY_COLLECTION) },
-                            icon = { Icon(Icons.Filled.Person, contentDescription = null) },
+                            icon = {
+                                AnimatedNavTabIcon(selected = isMyCollection) {
+                                    Icon(Icons.Filled.Person, contentDescription = null)
+                                }
+                            },
                             label = { Text("Miei") },
                         )
                     }
@@ -235,6 +280,114 @@ fun MeepleRadarNav(
             navController = navController,
             startDestination = ROUTE_INCOMING,
             modifier = Modifier.fillMaxSize().padding(padding),
+            enterTransition = {
+                val fromRoute = initialState.destination.route
+                val toRoute = targetState.destination.route
+                when {
+                    toRoute == ROUTE_DETAIL -> {
+                        slideInVertically(
+                            animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                        ) { (it * 0.12f).toInt() } +
+                            scaleIn(
+                                initialScale = 0.94f,
+                                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                            ) +
+                            fadeIn(animationSpec = tween(durationMillis = 240))
+                    }
+                    else -> {
+                        val fromIdx = tabIndexForRoute(fromRoute)
+                        val toIdx = tabIndexForRoute(toRoute)
+                        if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
+                            val dir = if (toIdx > fromIdx) 1 else -1
+                            slideInHorizontally(
+                                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                            ) { (it * 0.22f * dir).toInt() } +
+                                fadeIn(animationSpec = tween(durationMillis = 220))
+                        } else {
+                            fadeIn(animationSpec = tween(durationMillis = 220))
+                        }
+                    }
+                }
+            },
+            exitTransition = {
+                val fromRoute = initialState.destination.route
+                val toRoute = targetState.destination.route
+                when {
+                    toRoute == ROUTE_DETAIL -> {
+                        scaleOut(
+                            targetScale = 0.96f,
+                            animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                        ) + fadeOut(animationSpec = tween(durationMillis = 220))
+                    }
+                    else -> {
+                        val fromIdx = tabIndexForRoute(fromRoute)
+                        val toIdx = tabIndexForRoute(toRoute)
+                        if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
+                            val dir = if (toIdx > fromIdx) -1 else 1
+                            slideOutHorizontally(
+                                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                            ) { (it * 0.22f * dir).toInt() } +
+                                fadeOut(animationSpec = tween(durationMillis = 180))
+                        } else {
+                            fadeOut(animationSpec = tween(durationMillis = 180))
+                        }
+                    }
+                }
+            },
+            popEnterTransition = {
+                val fromRoute = initialState.destination.route
+                val toRoute = targetState.destination.route
+                when {
+                    fromRoute == ROUTE_DETAIL -> {
+                        scaleIn(
+                            initialScale = 0.96f,
+                            animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                        ) + fadeIn(animationSpec = tween(durationMillis = 220))
+                    }
+                    else -> {
+                        val fromIdx = tabIndexForRoute(fromRoute)
+                        val toIdx = tabIndexForRoute(toRoute)
+                        if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
+                            val dir = if (toIdx > fromIdx) 1 else -1
+                            slideInHorizontally(
+                                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                            ) { (it * 0.22f * dir).toInt() } +
+                                fadeIn(animationSpec = tween(durationMillis = 220))
+                        } else {
+                            fadeIn(animationSpec = tween(durationMillis = 220))
+                        }
+                    }
+                }
+            },
+            popExitTransition = {
+                val fromRoute = initialState.destination.route
+                val toRoute = targetState.destination.route
+                when {
+                    fromRoute == ROUTE_DETAIL -> {
+                        slideOutVertically(
+                            animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+                        ) { (it * 0.12f).toInt() } +
+                            scaleOut(
+                                targetScale = 0.94f,
+                                animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+                            ) +
+                            fadeOut(animationSpec = tween(durationMillis = 200))
+                    }
+                    else -> {
+                        val fromIdx = tabIndexForRoute(fromRoute)
+                        val toIdx = tabIndexForRoute(toRoute)
+                        if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
+                            val dir = if (toIdx > fromIdx) -1 else 1
+                            slideOutHorizontally(
+                                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                            ) { (it * 0.22f * dir).toInt() } +
+                                fadeOut(animationSpec = tween(durationMillis = 180))
+                        } else {
+                            fadeOut(animationSpec = tween(durationMillis = 180))
+                        }
+                    }
+                }
+            },
         ) {
             composable(ROUTE_INCOMING) {
                 val vm: IncomingViewModel = viewModel(
@@ -358,6 +511,51 @@ fun MeepleRadarNav(
             onDismiss = { showAlertsSheet = false },
         )
     }
+}
+
+@Composable
+private fun AnimatedNavTabIcon(
+    selected: Boolean,
+    content: @Composable () -> Unit,
+) {
+    val scale = remember { Animatable(1f) }
+    LaunchedEffect(selected) {
+        if (selected) {
+            scale.animateTo(
+                targetValue = 1.15f,
+                animationSpec = spring(
+                    dampingRatio = 0.55f,
+                    stiffness = Spring.StiffnessMedium,
+                ),
+            )
+            scale.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = 0.65f,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+            )
+        } else {
+            scale.snapTo(1f)
+        }
+    }
+    Box(
+        modifier = Modifier.graphicsLayer {
+            scaleX = scale.value
+            scaleY = scale.value
+        },
+    ) {
+        content()
+    }
+}
+
+private fun tabIndexForRoute(route: String?): Int = when (route) {
+    ROUTE_INCOMING -> 0
+    ROUTE_NEWS -> 1
+    ROUTE_PREORDERS -> 2
+    ROUTE_FAVORITES -> 3
+    ROUTE_MY_COLLECTION -> 4
+    else -> -1
 }
 
 private fun formatTimestamp(timestamp: Long): String {
