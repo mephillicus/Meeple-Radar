@@ -1,6 +1,7 @@
 package com.meepleradar.ui.nav
 
 import android.net.Uri
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -14,6 +15,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +44,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -55,8 +59,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import androidx.navigation.NavGraph.Companion.findStartDestination
-import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -88,6 +90,7 @@ const val ROUTE_MY_COLLECTION = "my_collection"
 const val ROUTE_DETAIL = "detail/{key}"
 
 private const val ARG_KEY = "key"
+private const val ROUTE_TABS = "tabs"
 
 private fun detailRoute(key: String): String = "detail/${Uri.encode(key)}"
 
@@ -100,6 +103,8 @@ fun MeepleRadarNav(
 ) {
     val navController = rememberNavController()
     val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
+    var selectedTab by rememberSaveable { mutableStateOf(ROUTE_INCOMING) }
+    val tabStateHolder = rememberSaveableStateHolder()
 
     val alertsVm: AlertsViewModel = viewModel(
         factory = viewModelFactory {
@@ -181,15 +186,15 @@ fun MeepleRadarNav(
                         .navigationBarsPadding(),
                 ) {
                     NavigationBar(windowInsets = WindowInsets(0)) {
-                        val isIncoming = currentRoute == ROUTE_INCOMING
-                        val isNews = currentRoute == ROUTE_NEWS
-                        val isPreorders = currentRoute == ROUTE_PREORDERS
-                        val isFavorites = currentRoute == ROUTE_FAVORITES
-                        val isMyCollection = currentRoute == ROUTE_MY_COLLECTION
+                        val isIncoming = selectedTab == ROUTE_INCOMING
+                        val isNews = selectedTab == ROUTE_NEWS
+                        val isPreorders = selectedTab == ROUTE_PREORDERS
+                        val isFavorites = selectedTab == ROUTE_FAVORITES
+                        val isMyCollection = selectedTab == ROUTE_MY_COLLECTION
 
                         NavigationBarItem(
                             selected = isIncoming,
-                            onClick = { navController.switchTab(ROUTE_INCOMING) },
+                            onClick = { selectedTab = ROUTE_INCOMING },
                             icon = {
                                 AnimatedNavTabIcon(selected = isIncoming) {
                                     Icon(Icons.Filled.Home, contentDescription = null)
@@ -201,7 +206,7 @@ fun MeepleRadarNav(
                         val preorderCount by container.repository.preorderCountFlow().collectAsStateWithLifecycle()
                         NavigationBarItem(
                             selected = isNews,
-                            onClick = { navController.switchTab(ROUTE_NEWS) },
+                            onClick = { selectedTab = ROUTE_NEWS },
                             icon = {
                                 AnimatedNavTabIcon(selected = isNews) {
                                     Box {
@@ -233,7 +238,7 @@ fun MeepleRadarNav(
                         )
                         NavigationBarItem(
                             selected = isPreorders,
-                            onClick = { navController.switchTab(ROUTE_PREORDERS) },
+                            onClick = { selectedTab = ROUTE_PREORDERS },
                             icon = {
                                 AnimatedNavTabIcon(selected = isPreorders) {
                                     Box {
@@ -272,7 +277,7 @@ fun MeepleRadarNav(
                         )
                         NavigationBarItem(
                             selected = isFavorites,
-                            onClick = { navController.switchTab(ROUTE_FAVORITES) },
+                            onClick = { selectedTab = ROUTE_FAVORITES },
                             icon = {
                                 AnimatedNavTabIcon(selected = isFavorites) {
                                     Icon(Icons.Filled.Favorite, contentDescription = null)
@@ -282,7 +287,7 @@ fun MeepleRadarNav(
                         )
                         NavigationBarItem(
                             selected = isMyCollection,
-                            onClick = { navController.switchTab(ROUTE_MY_COLLECTION) },
+                            onClick = { selectedTab = ROUTE_MY_COLLECTION },
                             icon = {
                                 AnimatedNavTabIcon(selected = isMyCollection) {
                                     Icon(Icons.Filled.Person, contentDescription = null)
@@ -309,7 +314,7 @@ fun MeepleRadarNav(
     ) { padding ->
         NavHost(
             navController = navController,
-            startDestination = ROUTE_INCOMING,
+            startDestination = ROUTE_TABS,
             modifier = Modifier.fillMaxSize().padding(padding),
             enterTransition = {
                 val fromRoute = initialState.destination.route
@@ -416,62 +421,75 @@ fun MeepleRadarNav(
                 }
             },
         ) {
-            composable(ROUTE_INCOMING) {
-                IncomingScreen(
-                    vm = incomingVm,
-                    onOpen = { item -> navController.navigate(detailRoute(item.key)) },
-                    imageLookup = container.boardGameImageLookup,
-                    unreadAlertCount = unreadAlertCount,
-                    onOpenAlerts = {
-                        alertsVm.refresh()
-                        showAlertsSheet = true
+            composable(ROUTE_TABS) {
+                AnimatedContent(
+                    targetState = selectedTab,
+                    transitionSpec = {
+                        val direction = if (tabIndexForRoute(targetState) > tabIndexForRoute(initialState)) 1 else -1
+                        (slideInHorizontally(
+                            animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+                        ) { width -> width * direction } +
+                            fadeIn(animationSpec = tween(durationMillis = 140))) togetherWith
+                            (slideOutHorizontally(
+                                animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+                            ) { width -> -width * direction } +
+                                fadeOut(animationSpec = tween(durationMillis = 140)))
                     },
-                    alertsVm = alertsVm,
-                    onOpenAlertItem = { itemKey -> navController.navigate(detailRoute(itemKey)) },
-                )
-            }
+                    label = "MainTabPager",
+                    modifier = Modifier.fillMaxSize(),
+                ) { tabRoute ->
+                    tabStateHolder.SaveableStateProvider(tabRoute) {
+                        when (tabRoute) {
+                            ROUTE_INCOMING -> IncomingScreen(
+                                vm = incomingVm,
+                                onOpen = { item -> navController.navigate(detailRoute(item.key)) },
+                                imageLookup = container.boardGameImageLookup,
+                                unreadAlertCount = unreadAlertCount,
+                                onOpenAlerts = {
+                                    alertsVm.refresh()
+                                    showAlertsSheet = true
+                                },
+                                alertsVm = alertsVm,
+                                onOpenAlertItem = { itemKey -> navController.navigate(detailRoute(itemKey)) },
+                            )
 
-            composable(ROUTE_NEWS) {
-                NewsScreen(
-                    vm = newsVm,
-                    onOpen = { item -> navController.navigate(detailRoute(item.key)) },
-                    imageLookup = container.boardGameImageLookup,
-                    unreadAlertCount = unreadAlertCount,
-                    alertsVm = alertsVm,
-                    onOpenAlertItem = { itemKey -> navController.navigate(detailRoute(itemKey)) },
-                )
-            }
+                            ROUTE_NEWS -> NewsScreen(
+                                vm = newsVm,
+                                onOpen = { item -> navController.navigate(detailRoute(item.key)) },
+                                imageLookup = container.boardGameImageLookup,
+                                unreadAlertCount = unreadAlertCount,
+                                alertsVm = alertsVm,
+                                onOpenAlertItem = { itemKey -> navController.navigate(detailRoute(itemKey)) },
+                            )
 
-            composable(ROUTE_PREORDERS) {
-                PreordersScreen(
-                    vm = preordersVm,
-                    onOpen = { item -> navController.navigate(detailRoute(item.key)) },
-                    imageLookup = container.boardGameImageLookup,
-                    unreadAlertCount = unreadAlertCount,
-                    alertsVm = alertsVm,
-                    onOpenAlertItem = { itemKey -> navController.navigate(detailRoute(itemKey)) },
-                )
-            }
+                            ROUTE_PREORDERS -> PreordersScreen(
+                                vm = preordersVm,
+                                onOpen = { item -> navController.navigate(detailRoute(item.key)) },
+                                imageLookup = container.boardGameImageLookup,
+                                unreadAlertCount = unreadAlertCount,
+                                alertsVm = alertsVm,
+                                onOpenAlertItem = { itemKey -> navController.navigate(detailRoute(itemKey)) },
+                            )
 
-            composable(ROUTE_FAVORITES) {
-                FavoritesScreen(
-                    vm = favoritesVm,
-                    onOpen = { item -> navController.navigate(detailRoute(item.key)) },
-                    imageLookup = container.boardGameImageLookup,
-                    unreadAlertCount = unreadAlertCount,
-                    onOpenAlerts = {
-                        alertsVm.refresh()
-                        showAlertsSheet = true
-                    },
-                )
-            }
+                            ROUTE_FAVORITES -> FavoritesScreen(
+                                vm = favoritesVm,
+                                onOpen = { item -> navController.navigate(detailRoute(item.key)) },
+                                imageLookup = container.boardGameImageLookup,
+                                unreadAlertCount = unreadAlertCount,
+                                onOpenAlerts = {
+                                    alertsVm.refresh()
+                                    showAlertsSheet = true
+                                },
+                            )
 
-            composable(ROUTE_MY_COLLECTION) {
-                MyCollectionScreen(
-                    vm = myCollectionVm,
-                    imageLookup = container.boardGameImageLookup,
-                    onOpen = { item -> navController.navigate(detailRoute(item.key)) },
-                )
+                            ROUTE_MY_COLLECTION -> MyCollectionScreen(
+                                vm = myCollectionVm,
+                                imageLookup = container.boardGameImageLookup,
+                                onOpen = { item -> navController.navigate(detailRoute(item.key)) },
+                            )
+                        }
+                    }
+                }
             }
 
             composable(
@@ -560,12 +578,4 @@ private fun formatTimestamp(timestamp: Long): String {
     val localDateTime = java.time.LocalDateTime.ofInstant(instant, java.time.ZoneId.systemDefault())
     val formatter = java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm", java.util.Locale.ITALIAN)
     return localDateTime.format(formatter)
-}
-
-private fun NavHostController.switchTab(route: String) {
-    navigate(route) {
-        popUpTo(graph.findStartDestination().id) { saveState = true }
-        launchSingleTop = true
-        restoreState = true
-    }
 }
