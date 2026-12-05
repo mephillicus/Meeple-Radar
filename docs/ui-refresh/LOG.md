@@ -33,11 +33,19 @@ Diario cronologico delle fasi implementate per il restyling boardgame di Meeple 
   - `BoardGamePrimitives.kt`, `Type.kt`: rimossi i `@Suppress("unused")` dalle primitive ora attive.
 - **Verifica:** `:app:testDebugUnitTest` (`199 passed, 0 skipped, 0 failed`) e `:app:assembleDebug` superati.
 
-## 2026-12-05 — Completata Fase 3: Scheda Dettaglio Gioco (`PHASE_3`)
+## 2026-12-05 — Completata Fase 3: Scheda Dettaglio Gioco (`PHASE_3`, commit `64ac7f5`)
 - **File aggiornati:**
   - `android/app/src/main/java/com/meepleradar/ui/detail/DetailScreen.kt`: top bar con `AutoMirrored.Filled.ArrowBack` in medaglione circolare, sottotitolo `✦ SCHEDA GIOCO`, `HeaderActionCapsule` con `AnimatedFavoriteIconButton` + `Close`, intestazione sezione offerte con `BoardGameOrnamentDivider` + `HeaderCountPill` e `ShimmerBox` per aggiornamento stats BGG.
   - `android/app/src/main/java/com/meepleradar/ui/detail/DetailHeaderSection.kt`: Hero Card su `BoardGameCardFrame` con `heroGlowPrimary`, `GameCover` incorniciata, badge vettoriale `BGG #id ↗` al posto dell'emoji `🆔`, riepilogo `MIGLIOR PREZZO ATTUALE` tabellare, e card DB su `BoardGameCardFrame`.
   - `android/app/src/main/java/com/meepleradar/ui/detail/DetailOffersSection.kt`: `OfferRow` su `BoardGameCardFrame` (bordo/glow Smeraldo su miglior prezzo, prezzi/percentuali `.tabularNumbers()`), `ExternalPriceCompareCard` e `PriceHistoryCard` su `BoardGameCardFrame` con `BoardGameOrnamentDivider`, e `ShimmerBox` al posto degli spinner in caricamento store esterni, grafico Keepa e form manuale.
   - `android/app/src/main/java/com/meepleradar/ui/detail/DetailBggMetadataSection.kt` & `DetailBggAssociationSection.kt`: card su `BoardGameCardFrame`, `animateContentSize()` su descrizione/espansioni, griglia `SpecQuickGrid` incorniciata con numeri `tnum`, `ShimmerBox` su caricamento dettagli BGG/serie/candidati e barra di ricerca BGG allineata.
 - **Verifica:** `:app:testDebugUnitTest` (`199 passed, 0 skipped, 0 failed`) e `:app:assembleDebug` superati.
-- **Prossimo passo:** in attesa di conferma utente per avviare **Fase 4 — Stati Vuoti/Errore, Dialog, Drawer & Fogli**.
+
+## 2026-12-05 — Completata Fase 4: Stati Vuoti/Errore, Dialog, Drawer & Fogli (`PHASE_4`)
+- **File aggiornati:**
+  - `android/app/src/main/java/com/meepleradar/ui/components/StateViews.kt`: `ErrorView` ed `EmptyView` migrati su `BoardGameCardFrame` + `BoardGameMedallion` + `BoardGameOrnamentDivider`; `MarkAllSeenConfirmDialog` migrato da `AlertDialog` di sistema a `BoardGameDialogShell` (`EyeVector` + animazioni apertura/chiusura); `CompactTogglePill` con `animateColorAsState`.
+  - `android/app/src/main/java/com/meepleradar/ui/components/ListingFilterDrawer.kt`: intestazione drawer con accento `✦ MEEPLE RADAR`, `BoardGameOrnamentDivider` e contatori `tnum`.
+  - `android/app/src/main/java/com/meepleradar/ui/alerts/AlertsAndSettingsSheet.kt`: `SheetTabButton` animati con `animateColorAsState`, `AlertRowCard` e `SettingsGroupCard` su `BoardGameCardFrame`, skeleton `ShimmerBox` su caricamento avvisi, `animateItem()` in lista avvisi e numeri `tnum`.
+  - `android/app/src/main/java/com/meepleradar/ui/components/IgnoredGamesSheet.kt`, `IncomingScreen.kt`, `FavoritesScreen.kt`: testata con `HeaderCountPill` + `BoardGameOrnamentDivider`, righe `IgnoredGameRow` su `BoardGameCardFrame` con mini `GameCover`, `animateItem()`, stato vuoto con `BoardGameMedallion`.
+- **Verifica:** `:app:testDebugUnitTest` (`199 passed, 0 skipped, 0 failed`) e `:app:assembleDebug` superati.
+- **Prossimo passo:** avvio immediato **Fase 5 — Collezione BGG (`Miei`) & Rifinitura Finale** come richiesto.

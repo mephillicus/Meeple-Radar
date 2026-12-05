@@ -210,6 +210,7 @@ fun FavoritesScreen(
             ignoredItems = ignoredItems,
             onRestore = vm::restoreIgnored,
             onDismiss = { showIgnoredSheet = false },
+            imageLookup = imageLookup,
         )
     }
 }

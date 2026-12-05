@@ -52,16 +52,13 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -632,42 +629,51 @@ private fun BoardGameDiceLoader(
 
 @Composable
 fun ErrorView(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    val bgColors = MaterialTheme.boardGameColors
+    val errorColor = MaterialTheme.colorScheme.error
+
     Box(
         modifier = modifier.fillMaxSize().padding(24.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Card(
+        BoardGameCardFrame(
             shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+            borderColor = errorColor.copy(alpha = if (bgColors.isDark) 0.55f else 0.45f),
+            accentGlowColor = errorColor.copy(alpha = if (bgColors.isDark) 0.16f else 0.09f),
         ) {
             Column(
-                modifier = Modifier.padding(32.dp),
+                modifier = Modifier.padding(horizontal = 28.dp, vertical = 26.dp),
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    modifier = Modifier.size(56.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Filled.Info,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(28.dp),
-                        )
-                    }
-                }
-                Spacer(Modifier.height(16.dp))
+                BoardGameMedallion(
+                    icon = Icons.Filled.Info,
+                    borderColor = errorColor,
+                    badgeBrush = Brush.verticalGradient(
+                        listOf(errorColor, errorColor.copy(alpha = 0.78f)),
+                    ),
+                    size = 56.dp,
+                    iconSize = 26.dp,
+                )
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = "✦ Qualcosa è andato storto",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        letterSpacing = 1.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    color = errorColor,
+                )
+                Spacer(Modifier.height(6.dp))
                 Text(
                     text = message,
                     style = MaterialTheme.typography.titleMedium,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(14.dp))
+                BoardGameOrnamentDivider(accentColor = errorColor.copy(alpha = 0.75f))
+                Spacer(Modifier.height(16.dp))
                 Button(
                     onClick = onRetry,
                     shape = RoundedCornerShape(12.dp),
@@ -687,34 +693,29 @@ fun ErrorView(message: String, onRetry: () -> Unit, modifier: Modifier = Modifie
 
 @Composable
 fun EmptyView(message: String, modifier: Modifier = Modifier) {
+    val bgColors = MaterialTheme.boardGameColors
     Box(
         modifier = modifier.fillMaxSize().padding(24.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Card(
+        BoardGameCardFrame(
             shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+            accentGlowColor = bgColors.heroGlowPrimary,
         ) {
             Column(
-                modifier = Modifier.padding(32.dp),
+                modifier = Modifier.padding(horizontal = 28.dp, vertical = 26.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.size(56.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Filled.Search,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(28.dp),
-                        )
-                    }
-                }
-                Spacer(Modifier.height(16.dp))
+                BoardGameMedallion(
+                    icon = Icons.Filled.Search,
+                    borderColor = bgColors.goldAccent,
+                    size = 56.dp,
+                    iconSize = 26.dp,
+                )
+                Spacer(Modifier.height(14.dp))
+                BoardGameOrnamentDivider()
+                Spacer(Modifier.height(12.dp))
                 Text(
                     text = message,
                     style = MaterialTheme.typography.titleMedium,
@@ -1046,42 +1047,82 @@ fun MarkAllSeenConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    if (unseenCount > 0) {
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            title = { Text("Segna tutti come già visti") },
-            text = {
+    val bgColors = MaterialTheme.boardGameColors
+    BoardGameDialogShell(
+        animationKey = unseenCount,
+        onDismiss = onDismiss,
+        medallionIcon = EyeVector,
+        headerContent = {
+            Text(
+                text = "✦ STATO LETTURA",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    letterSpacing = 1.2.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = bgColors.goldAccent,
+            )
+            Text(
+                text = if (unseenCount > 0) "Segna tutti come già visti" else "Tutti già visti",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+        },
+        bodyContent = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                BoardGameOrnamentDivider()
                 Text(
-                    if (unseenCount == 1) {
-                        "Vuoi segnare 1 gioco non ancora visualizzato come già visto?"
-                    } else {
-                        "Vuoi segnare tutti i $unseenCount giochi non ancora visualizzati come già visti?"
+                    text = when {
+                        unseenCount == 1 -> "Vuoi segnare 1 gioco non ancora visualizzato come già visto?"
+                        unseenCount > 1 -> "Vuoi segnare tutti i $unseenCount giochi non ancora visualizzati come già visti?"
+                        else -> "Tutti i giochi presenti in questa lista risultano già visti."
                     },
+                    style = MaterialTheme.typography.bodyMedium.tabularNumbers(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
                 )
-            },
-            confirmButton = {
-                Button(onClick = onConfirm) {
-                    Text("Segna visti")
+            }
+        },
+        footerContent = { dismissAnimated ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (unseenCount > 0) {
+                    OutlinedButton(
+                        onClick = { dismissAnimated(null) },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("Annulla")
+                    }
+                    Button(
+                        onClick = { dismissAnimated(onConfirm) },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("Segna visti")
+                    }
+                } else {
+                    Button(
+                        onClick = { dismissAnimated(null) },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("OK")
+                    }
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismiss) {
-                    Text("Annulla")
-                }
-            },
-        )
-    } else {
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            title = { Text("Tutti già visti") },
-            text = { Text("Tutti i giochi presenti in questa lista risultano già visti.") },
-            confirmButton = {
-                TextButton(onClick = onDismiss) {
-                    Text("OK")
-                }
-            },
-        )
-    }
+            }
+        },
+    )
 }
 
 @Composable
@@ -1145,23 +1186,42 @@ internal fun CompactTogglePill(
     leadingDotColor: Color? = null,
     showCheckWhenSelected: Boolean = false,
 ) {
-    Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = if (selected) {
+    val bgColors = MaterialTheme.boardGameColors
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) {
             MaterialTheme.colorScheme.secondaryContainer
         } else {
             MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
         },
-        border = BorderStroke(
-            1.dp,
-            if (selected) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
-            } else {
-                MaterialTheme.colorScheme.outlineVariant
-            },
-        ),
+        animationSpec = tween(durationMillis = 160),
+        label = "CompactToggleBg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+        } else {
+            bgColors.cardBorderSubtle
+        },
+        animationSpec = tween(durationMillis = 160),
+        label = "CompactToggleBorder",
+    )
+    val textColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = tween(durationMillis = 160),
+        label = "CompactToggleText",
+    )
+
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor),
         modifier = modifier
             .height(29.dp)
+            .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick),
     ) {
         Row(
@@ -1190,11 +1250,7 @@ internal fun CompactTogglePill(
                 style = MaterialTheme.typography.labelSmall,
                 fontSize = 10.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = if (selected) {
-                    MaterialTheme.colorScheme.onSecondaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
+                color = textColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 softWrap = false,

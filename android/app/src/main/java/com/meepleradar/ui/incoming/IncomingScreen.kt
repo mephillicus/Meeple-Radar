@@ -354,6 +354,7 @@ fun IncomingScreen(
             ignoredItems = ignoredItems,
             onRestore = vm::restoreIgnored,
             onDismiss = { showIgnoredSheet = false },
+            imageLookup = imageLookup,
         )
     }
 

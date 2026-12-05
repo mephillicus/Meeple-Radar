@@ -8,6 +8,8 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -36,8 +38,6 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -61,7 +61,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,8 +78,12 @@ import com.meepleradar.data.repo.LocalCacheStats
 import com.meepleradar.notifications.NotificationHelper
 import com.meepleradar.notifications.PendingAlertNotification
 import com.meepleradar.ui.components.BlockVector
+import com.meepleradar.ui.components.BoardGameCardFrame
+import com.meepleradar.ui.components.BoardGameOrnamentDivider
+import com.meepleradar.ui.components.ShimmerBox
 import com.meepleradar.ui.theme.MeepleRadarTheme
 import com.meepleradar.ui.theme.boardGameColors
+import com.meepleradar.ui.theme.tabularNumbers
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
@@ -349,32 +353,51 @@ internal fun SheetTabButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = if (selected) {
+    val bgColors = MaterialTheme.boardGameColors
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) {
             MaterialTheme.colorScheme.primaryContainer
         } else {
             MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
         },
-        border = BorderStroke(
-            1.dp,
-            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-        ),
+        animationSpec = tween(durationMillis = 160),
+        label = "SheetTabBg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            bgColors.cardBorderSubtle
+        },
+        animationSpec = tween(durationMillis = 160),
+        label = "SheetTabBorder",
+    )
+    val textColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = tween(durationMillis = 160),
+        label = "SheetTabText",
+    )
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor),
         modifier = modifier
             .height(36.dp)
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick),
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.tabularNumbers(),
                 fontSize = 12.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = if (selected) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
+                color = textColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 softWrap = false,
@@ -484,13 +507,20 @@ internal fun AlertsPanelSection(
 
         when {
             isLoading && alerts.isEmpty() -> {
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(140.dp),
-                    contentAlignment = Alignment.Center,
+                        .padding(vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
+                    repeat(3) {
+                        ShimmerBox(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(68.dp),
+                            shape = RoundedCornerShape(16.dp),
+                        )
+                    }
                 }
             }
 
@@ -531,6 +561,7 @@ internal fun AlertsPanelSection(
                                 }
                             },
                             onOpen = { onOpenAlert(alert) },
+                            modifier = Modifier.animateItem(),
                         )
                     }
                 }
@@ -544,6 +575,7 @@ private fun AlertRowCard(
     alert: UserAlert,
     onClick: () -> Unit,
     onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val bgColors = MaterialTheme.boardGameColors
     val (typeLabel, badgeBg, badgeFg) = when (alert.alertType) {
@@ -564,26 +596,16 @@ private fun AlertRowCard(
         )
     }
 
-    Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (alert.isUnread) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f)
-            } else {
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-            },
-        ),
-        border = BorderStroke(
-            1.dp,
-            if (alert.isUnread) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
-            } else {
-                MaterialTheme.colorScheme.outlineVariant
-            },
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
+    BoardGameCardFrame(
+        shape = RoundedCornerShape(16.dp),
+        borderColor = if (alert.isUnread) {
+            MaterialTheme.colorScheme.primary.copy(alpha = if (bgColors.isDark) 0.55f else 0.45f)
+        } else {
+            bgColors.cardBorderSubtle
+        },
+        accentGlowColor = if (alert.isUnread) bgColors.heroGlowPrimary else null,
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier
@@ -622,7 +644,7 @@ private fun AlertRowCard(
                     }
                     Text(
                         text = formatAlertTimestamp(alert.createdAt),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.tabularNumbers(),
                         fontSize = 10.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -652,7 +674,9 @@ private fun AlertRowCard(
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.clickable(onClick = onOpen),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(onClick = onOpen),
                 ) {
                     Text(
                         text = "Apri ›",
@@ -1217,19 +1241,15 @@ private fun SettingsGroupCard(
     title: String,
     content: @Composable () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(
-            text = title,
+            text = "✦ $title",
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary,
         )
-        Card(
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-            ),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        BoardGameCardFrame(
+            shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Box(modifier = Modifier.padding(12.dp)) {

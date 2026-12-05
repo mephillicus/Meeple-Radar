@@ -65,6 +65,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -79,6 +80,8 @@ import com.meepleradar.ui.alerts.openAppNotificationSettings
 import com.meepleradar.ui.alerts.sendTestNotification
 import com.meepleradar.ui.alerts.sharePlainText
 import com.meepleradar.ui.theme.MeepleRadarTheme
+import com.meepleradar.ui.theme.boardGameColors
+import com.meepleradar.ui.theme.tabularNumbers
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -166,6 +169,7 @@ fun ListingFilterDrawerOverlay(
                 ) { -it },
             ) {
                 ModalDrawerSheet(
+                    drawerContainerColor = MaterialTheme.colorScheme.surface,
                     modifier = Modifier
                         .fillMaxHeight()
                         .width(348.dp)
@@ -310,18 +314,30 @@ fun ListingFilterDrawerContent(
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        val bgColors = MaterialTheme.boardGameColors
         // Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = if (alertsVm != null) "Filtri, Avvisi e Impostazioni" else "Filtri e Opzioni",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            IconButton(onClick = onClose, modifier = Modifier.size(26.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = "✦ MEEPLE RADAR",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 9.sp,
+                        letterSpacing = 1.2.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    ),
+                    color = bgColors.goldAccent,
+                )
+                Text(
+                    text = if (alertsVm != null) "Filtri, Avvisi e Impostazioni" else "Filtri e Opzioni",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            IconButton(onClick = onClose, modifier = Modifier.size(28.dp)) {
                 Icon(Icons.Filled.Close, contentDescription = "Chiudi", modifier = Modifier.size(16.dp))
             }
         }
@@ -362,7 +378,7 @@ fun ListingFilterDrawerContent(
             }
         }
 
-        HorizontalDivider()
+        BoardGameOrnamentDivider()
 
         val activeDrawerTab = if (alertsVm != null) selectedTab else 0
         AnimatedContent(
@@ -529,7 +545,7 @@ fun ListingFilterDrawerContent(
                 ) {
                     Text(
                         text = "Disponibilità (${localAvailability.size}/${allAvailability.size})",
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelMedium.tabularNumbers(),
                         color = MaterialTheme.colorScheme.primary,
                     )
                     SelectToggleButtonsHorizontal(
@@ -578,7 +594,7 @@ fun ListingFilterDrawerContent(
                 ) {
                     Text(
                         text = "Negozi (${localSelectedSources.size}/${sources.size})",
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelMedium.tabularNumbers(),
                         color = MaterialTheme.colorScheme.primary,
                     )
                     SelectToggleButtonsHorizontal(
