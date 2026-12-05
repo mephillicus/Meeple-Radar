@@ -151,7 +151,6 @@ fun BoardGameMedallion(
     }
 }
 
-@Suppress("unused")
 @Composable
 fun BoardGameCardFrame(
     modifier: Modifier = Modifier,
@@ -457,7 +456,6 @@ internal fun BoardGameDialogSurface(
     }
 }
 
-@Suppress("unused")
 @Composable
 fun ShimmerBox(
     modifier: Modifier = Modifier,
@@ -493,7 +491,6 @@ fun ShimmerBox(
     )
 }
 
-@Suppress("unused")
 @Composable
 fun AnimatedFavoriteIconButton(
     isFavorite: Boolean,

@@ -257,6 +257,7 @@ fun NewsScreen(
                                         onToggleFavorite = { vm.toggleFavorite(item) },
                                         onIgnore = { vm.ignore(item) },
                                         imageLookup = imageLookup,
+                                        modifier = Modifier.animateItem(),
                                     )
                                 }
                             }

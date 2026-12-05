@@ -17,11 +17,19 @@ Diario cronologico delle fasi implementate per il restyling boardgame di Meeple 
   - `Theme.kt`, `Type.kt`, `SyncUi.kt`, `ListingCard.kt`, `OfferPresentation.kt`, `DetailOffersSection.kt`, `AlertsAndSettingsSheet.kt`, `MyCollectionScreen.kt`.
 - **Verifica:** `:app:testDebugUnitTest :app:assembleDebug` superato (`199 passed, 0 skipped, 0 failed`).
 
-## 2026-12-05 — Completata Fase 1: Shell, Header, Barra di Ricerca, Sync Card & Bottom Dock (`PHASE_1`)
+## 2026-12-05 — Completata Fase 1: Shell, Header, Barra di Ricerca, Sync Card & Bottom Dock (`PHASE_1`, commit `a3d003d`)
 - **File aggiornati:**
   - `android/app/src/main/java/com/meepleradar/ui/components/StateViews.kt`: restyling `ScreenHeader` (accento `✦ MEEPLE RADAR`, `countBadge` opzionale con `HeaderCountPill` e numeri `tnum`), `HeaderActionCapsule` unificato, `CompactSearchBar` con icona lente iniziale, bordo/elevazione animati al focus e bottone cancella animato, `EnglishFilterPill`/`UnseenFilterPill`/`MarkAllSeenButton` con `animateColorAsState`.
   - `android/app/src/main/java/com/meepleradar/ui/components/SyncUi.kt`: `SyncProgressCard` in stile boardgame (bordo gradiente Viola/Oro, barra avanzamento fluida animata, badge percentuale `tnum`).
   - `android/app/src/main/java/com/meepleradar/ui/nav/MeepleRadarNav.kt`: Bottom Dock con filetto superiore Oro/Viola, rimozione `.blur(1.dp)` dal meeple *Preordini* per resa nitida, `AnimatedContent` sui badge numerici e pillola timestamp integrata.
   - `IncomingScreen.kt`, `NewsScreen.kt`, `PreordersScreen.kt`, `FavoritesScreen.kt`: allineamento header a `HeaderCountPill`, `HeaderActionCapsule` e transizioni animate sulle pillole.
 - **Verifica:** `:app:testDebugUnitTest :app:assembleDebug` superato (`199 passed, 0 skipped, 0 failed`).
-- **Prossimo passo:** in attesa di conferma utente per avviare **Fase 2 — Card Giochi, Copertine & Fluidità Liste**.
+
+## 2026-12-05 — Completata Fase 2: Card Giochi, Copertine & Fluidità Liste (`PHASE_2`)
+- **File aggiornati:**
+  - `android/app/src/main/java/com/meepleradar/ui/components/GameCover.kt`: sostituito lo spinner di caricamento con `ShimmerBox`, placeholder boardgame con gradiente e sagoma `MeepleVector` proporzionata, `Crossfade` morbido e cornice opzionale Light/Dark coerente.
+  - `android/app/src/main/java/com/meepleradar/ui/components/ListingCard.kt`: migrata a `BoardGameCardFrame` (bordo sottile, glow Smeraldo su cali prezzo o Oro su novità non viste, feedback al tocco), cuore animato con `AnimatedFavoriteIconButton`, fix contrasto badge espansione `+` tramite `expansionBadgeContainer`/`expansionBadgeContent`, e `.tabularNumbers()` su prezzi, sconti, voti e contatore store.
+  - `IncomingScreen.kt`, `NewsScreen.kt`, `PreordersScreen.kt`, `FavoritesScreen.kt`: aggiunto `Modifier.animateItem()` nelle `LazyColumn`.
+  - `BoardGamePrimitives.kt`, `Type.kt`: rimossi i `@Suppress("unused")` dalle primitive ora attive.
+- **Verifica:** `:app:testDebugUnitTest` (`199 passed, 0 skipped, 0 failed`) e `:app:assembleDebug` superati.
+- **Prossimo passo:** avvio immediato **Fase 3 — Scheda Dettaglio Gioco** come richiesto.

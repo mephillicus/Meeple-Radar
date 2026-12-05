@@ -61,5 +61,4 @@ val MeepleTypography = Typography(
     ),
 )
 
-@Suppress("unused")
 fun TextStyle.tabularNumbers(): TextStyle = copy(fontFeatureSettings = "tnum")

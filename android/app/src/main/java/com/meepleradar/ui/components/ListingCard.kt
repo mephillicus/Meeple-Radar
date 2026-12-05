@@ -1,14 +1,11 @@
 package com.meepleradar.ui.components
 
 import android.content.res.Configuration
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,12 +16,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,8 +26,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,6 +49,7 @@ import com.meepleradar.ui.incoming.orderedOffersForDisplay
 import com.meepleradar.ui.incoming.reprintLabel
 import com.meepleradar.ui.theme.MeepleRadarTheme
 import com.meepleradar.ui.theme.boardGameColors
+import com.meepleradar.ui.theme.tabularNumbers
 import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -74,36 +66,51 @@ fun ListingCard(
     showFavoriteAction: Boolean = true,
     showIgnoreAction: Boolean = true,
 ) {
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onOpen),
+    val bgColors = MaterialTheme.boardGameColors
+    val bestOfferForDisplay = bestPricedOffer(item.offers)
+    val maxPriceDropPct = item.offers
+        .mapNotNull { it.priceDropPct }
+        .filter { it >= 5.0 }
+        .maxOrNull()
+
+    val cardBorderColor = when {
+        maxPriceDropPct != null -> MaterialTheme.colorScheme.tertiary.copy(
+            alpha = if (bgColors.isDark) 0.55f else 0.45f,
+        )
+        !item.isSeen -> bgColors.goldAccent.copy(
+            alpha = if (bgColors.isDark) 0.48f else 0.40f,
+        )
+        else -> bgColors.cardBorderSubtle
+    }
+    val cardGlowColor = when {
+        maxPriceDropPct != null -> MaterialTheme.colorScheme.tertiary.copy(
+            alpha = if (bgColors.isDark) 0.14f else 0.08f,
+        )
+        !item.isSeen -> bgColors.goldAccent.copy(
+            alpha = if (bgColors.isDark) 0.11f else 0.07f,
+        )
+        else -> null
+    }
+
+    BoardGameCardFrame(
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        borderColor = cardBorderColor,
+        accentGlowColor = cardGlowColor,
+        onClick = onOpen,
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Image / Thumbnail
-            Box(
-                modifier = Modifier
-                    .size(76.dp)
-                    .clip(RoundedCornerShape(16.dp)),
-            ) {
-                GameCover(
-                    imageUrl = item.imageUrl,
-                    title = item.title,
-                    bggId = item.game?.bggId,
-                    imageLookup = imageLookup,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
+            GameCover(
+                imageUrl = item.imageUrl,
+                title = item.title,
+                bggId = item.game?.bggId,
+                imageLookup = imageLookup,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.size(76.dp),
+            )
 
             Spacer(Modifier.width(12.dp))
 
@@ -141,7 +148,7 @@ fun ListingCard(
                         Spacer(Modifier.width(8.dp))
                         Surface(
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = bgColors.goldAccent,
                             modifier = Modifier.size(6.dp),
                         ) {}
                     }
@@ -152,18 +159,13 @@ fun ListingCard(
                 }
 
                 // Price, Price-Drop Badge, Rating Badge, and Small Action Buttons (Favorite & Ignore)
-                val bestOfferForDisplay = bestPricedOffer(item.offers)
-                val maxPriceDropPct = item.offers
-                    .mapNotNull { it.priceDropPct }
-                    .filter { it >= 5.0 }
-                    .maxOrNull()
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
                         text = bestPriceLabel(item.offers),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.tabularNumbers(),
                         color = bestOfferForDisplay?.let { offerPriceColor(it, item.offers) }
                             ?: MaterialTheme.colorScheme.onSurfaceVariant,
                         fontWeight = FontWeight.ExtraBold,
@@ -178,17 +180,12 @@ fun ListingCard(
                     Spacer(Modifier.weight(1f))
 
                     if (showFavoriteAction) {
-                        IconButton(
-                            onClick = onToggleFavorite,
+                        AnimatedFavoriteIconButton(
+                            isFavorite = isFavorite,
+                            onToggle = onToggleFavorite,
                             modifier = Modifier.size(28.dp),
-                        ) {
-                            Icon(
-                                imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                                contentDescription = "Preferito",
-                                tint = if (isFavorite) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
+                            iconSize = 16.dp,
+                        )
                     }
 
                     if (showIgnoreAction) {
@@ -227,15 +224,15 @@ fun ListingCard(
                         if (item.isExpansionGame()) {
                             Surface(
                                 shape = CircleShape,
-                                color = Color(0xFFFF9800),
-                                modifier = Modifier.size(11.dp),
+                                color = bgColors.expansionBadgeContainer,
+                                modifier = Modifier.size(13.dp),
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Filled.Add,
                                         contentDescription = "Espansione",
-                                        tint = Color(0xFFE65100),
-                                        modifier = Modifier.size(9.dp),
+                                        tint = bgColors.expansionBadgeContent,
+                                        modifier = Modifier.size(10.dp),
                                     )
                                 }
                             }
@@ -248,9 +245,11 @@ fun ListingCard(
                         )
                         Text(
                             text = "${item.offers.size} store",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.tabularNumbers(),
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
                         )
                     }
                 }
@@ -271,7 +270,7 @@ fun ListingCard(
                 if (item.offers.size > displayedOffers.size) {
                     Text(
                         text = "+${item.offers.size - displayedOffers.size} altri",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.tabularNumbers(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.End,
                     )
@@ -302,7 +301,7 @@ fun RatingBadge(rating: Double, modifier: Modifier = Modifier) {
             Spacer(Modifier.width(3.dp))
             Text(
                 text = "%.1f".format(Locale.US, rating),
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.tabularNumbers(),
                 color = bgColors.goldAccent,
                 fontWeight = FontWeight.Bold,
             )
@@ -320,7 +319,7 @@ fun PriceDropBadge(dropPct: Double, modifier: Modifier = Modifier) {
     ) {
         Text(
             text = "-${dropPct.roundToInt()}%",
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.tabularNumbers(),
             fontSize = 10.sp,
             color = bgColors.priceDropContent,
             fontWeight = FontWeight.Bold,
@@ -359,8 +358,8 @@ internal fun IncomingItem.shouldShowReprintBadge(today: LocalDate = LocalDate.no
 
 private fun IncomingItem.isExpansionGame(): Boolean =
     game?.kind?.contains("expansion", ignoreCase = true) == true ||
-    title.contains("espansione", ignoreCase = true) ||
-    title.contains("expansion", ignoreCase = true)
+        title.contains("espansione", ignoreCase = true) ||
+        title.contains("expansion", ignoreCase = true)
 
 private object PreviewImageLookup : BoardGameImageLookup {
     override suspend fun findImage(title: String, bggId: Int?): String? = null
