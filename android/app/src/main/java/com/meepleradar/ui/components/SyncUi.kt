@@ -97,6 +97,48 @@ import kotlinx.coroutines.launch
 
 private const val MAX_VISIBLE_SYNC_CHANGES = 30
 
+private data class SyncSourceFilterOption(
+    val sourceId: String,
+    val sourceName: String,
+    val addedCount: Int = 0,
+    val updatedCount: Int = 0,
+)
+
+internal fun filterSyncChangesBySource(
+    items: List<SyncChangedOffer>,
+    sourceId: String?,
+): List<SyncChangedOffer> = if (sourceId == null) items else items.filter { it.sourceId == sourceId }
+
+private fun buildSyncSourceFilterOptions(report: SyncReport): List<SyncSourceFilterOption> {
+    val options = linkedMapOf<String, SyncSourceFilterOption>()
+    report.addedBySource.forEach { entry ->
+        options[entry.sourceId] = SyncSourceFilterOption(
+            sourceId = entry.sourceId,
+            sourceName = entry.sourceName,
+            addedCount = entry.addedCount,
+        )
+    }
+    report.addedItems.groupBy { it.sourceId }.forEach { (sourceId, items) ->
+        val existing = options[sourceId]
+        options[sourceId] = SyncSourceFilterOption(
+            sourceId = sourceId,
+            sourceName = existing?.sourceName ?: items.first().sourceName,
+            addedCount = maxOf(existing?.addedCount ?: 0, items.size),
+            updatedCount = existing?.updatedCount ?: 0,
+        )
+    }
+    report.updatedItems.groupBy { it.sourceId }.forEach { (sourceId, items) ->
+        val existing = options[sourceId]
+        options[sourceId] = SyncSourceFilterOption(
+            sourceId = sourceId,
+            sourceName = existing?.sourceName ?: items.first().sourceName,
+            addedCount = existing?.addedCount ?: 0,
+            updatedCount = items.size,
+        )
+    }
+    return options.values.toList()
+}
+
 sealed interface SyncProgressState {
     object Idle : SyncProgressState
     data class Progress(val percent: Int, val message: String) : SyncProgressState
@@ -254,6 +296,12 @@ private fun SyncSummaryCardContent(
     val hasAnyChanges = hasAdditions || hasUpdates
 
     var selectedTab by remember(report) { mutableIntStateOf(0) }
+    var selectedSourceId by remember(report) { mutableStateOf<String?>(null) }
+    val sourceOptions = remember(report) { buildSyncSourceFilterOptions(report) }
+    val filteredAddedItems = filterSyncChangesBySource(report.addedItems, selectedSourceId)
+    val filteredUpdatedItems = filterSyncChangesBySource(report.updatedItems, selectedSourceId)
+    val showSourceFilter = !isOffline && !isInitial && sourceOptions.isNotEmpty() &&
+        (report.addedItems.isNotEmpty() || report.updatedItems.isNotEmpty())
 
     val goldAccent = if (isDark) BggGoldDarkText else BggGoldText
     val goldBg = if (isDark) BggGoldDarkBackground else BggGoldBackground
@@ -408,7 +456,7 @@ private fun SyncSummaryCardContent(
                             SyncTokenSummaryRow(
                                 totalAdded = report.totalAdded,
                                 updatedCount = effectiveUpdatedCount,
-                                sourceCount = report.addedBySource.size,
+                                sourceCount = sourceOptions.size,
                                 isInitial = isInitial,
                                 goldAccent = goldAccent,
                                 goldBg = goldBg,
@@ -425,6 +473,16 @@ private fun SyncSummaryCardContent(
                             .padding(horizontal = 16.dp, vertical = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        if (showSourceFilter) {
+                            SourceChipsStrip(
+                                options = sourceOptions,
+                                selectedSourceId = selectedSourceId,
+                                onSelectSource = { selectedSourceId = it },
+                                goldAccent = goldAccent,
+                                goldBg = goldBg,
+                            )
+                        }
+
                         when {
                             isOffline -> {
                                 Surface(
@@ -454,14 +512,6 @@ private fun SyncSummaryCardContent(
                                         )
                                     }
                                 } else {
-                                    if (report.addedBySource.isNotEmpty()) {
-                                        SourceChipsStrip(
-                                            addedBySource = report.addedBySource,
-                                            goldAccent = goldAccent,
-                                            goldBg = goldBg,
-                                        )
-                                    }
-
                                     val hasAddedDetail = report.addedItems.isNotEmpty()
                                     val hasUpdatedDetail = report.updatedItems.isNotEmpty()
                                     when {
@@ -471,13 +521,13 @@ private fun SyncSummaryCardContent(
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             ) {
                                                 SyncTabPill(
-                                                    label = "Nuovi (${report.addedItems.size})",
+                                                    label = "Nuovi (${filteredAddedItems.size})",
                                                     selected = selectedTab == 0,
                                                     onClick = { selectedTab = 0 },
                                                     modifier = Modifier.weight(1f),
                                                 )
                                                 SyncTabPill(
-                                                    label = "Aggiornati (${report.updatedItems.size})",
+                                                    label = "Aggiornati (${filteredUpdatedItems.size})",
                                                     selected = selectedTab == 1,
                                                     onClick = { selectedTab = 1 },
                                                     modifier = Modifier.weight(1f),
@@ -494,28 +544,45 @@ private fun SyncSummaryCardContent(
                                                 },
                                                 label = "SyncSummaryTabContent",
                                             ) { activeTab ->
+                                                val activeItems = if (activeTab == 0) {
+                                                    filteredAddedItems
+                                                } else {
+                                                    filteredUpdatedItems
+                                                }
+                                                if (activeItems.isEmpty()) {
+                                                    SyncSourceEmptyState()
+                                                } else {
+                                                    SyncChangedOffersList(
+                                                        items = activeItems,
+                                                        imageLookup = imageLookup,
+                                                        onItemClick = onOpenItem,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        hasAddedDetail -> {
+                                            SectionHeading("GIOCHI AGGIUNTI (${filteredAddedItems.size})")
+                                            if (filteredAddedItems.isEmpty()) {
+                                                SyncSourceEmptyState()
+                                            } else {
                                                 SyncChangedOffersList(
-                                                    items = if (activeTab == 0) report.addedItems else report.updatedItems,
+                                                    items = filteredAddedItems,
                                                     imageLookup = imageLookup,
                                                     onItemClick = onOpenItem,
                                                 )
                                             }
                                         }
-                                        hasAddedDetail -> {
-                                            SectionHeading("GIOCHI AGGIUNTI (${report.addedItems.size})")
-                                            SyncChangedOffersList(
-                                                items = report.addedItems,
-                                                imageLookup = imageLookup,
-                                                onItemClick = onOpenItem,
-                                            )
-                                        }
                                         hasUpdatedDetail -> {
-                                            SectionHeading("OFFERTE AGGIORNATE (${report.updatedItems.size})")
-                                            SyncChangedOffersList(
-                                                items = report.updatedItems,
-                                                imageLookup = imageLookup,
-                                                onItemClick = onOpenItem,
-                                            )
+                                            SectionHeading("OFFERTE AGGIORNATE (${filteredUpdatedItems.size})")
+                                            if (filteredUpdatedItems.isEmpty()) {
+                                                SyncSourceEmptyState()
+                                            } else {
+                                                SyncChangedOffersList(
+                                                    items = filteredUpdatedItems,
+                                                    imageLookup = imageLookup,
+                                                    onItemClick = onOpenItem,
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -523,12 +590,16 @@ private fun SyncSummaryCardContent(
 
                             hasUpdates -> {
                                 if (report.updatedItems.isNotEmpty()) {
-                                    SectionHeading("COSA È CAMBIATO (${report.updatedItems.size})")
-                                    SyncChangedOffersList(
-                                        items = report.updatedItems,
-                                        imageLookup = imageLookup,
-                                        onItemClick = onOpenItem,
-                                    )
+                                    SectionHeading("COSA È CAMBIATO (${filteredUpdatedItems.size})")
+                                    if (filteredUpdatedItems.isEmpty()) {
+                                        SyncSourceEmptyState()
+                                    } else {
+                                        SyncChangedOffersList(
+                                            items = filteredUpdatedItems,
+                                            imageLookup = imageLookup,
+                                            onItemClick = onOpenItem,
+                                        )
+                                    }
                                 } else {
                                     Surface(
                                         shape = RoundedCornerShape(14.dp),
@@ -777,26 +848,74 @@ private fun GameTokenPill(
 
 @Composable
 private fun SourceChipsStrip(
-    addedBySource: List<SourceAdditionCount>,
+    options: List<SyncSourceFilterOption>,
+    selectedSourceId: String?,
+    onSelectSource: (String?) -> Unit,
     goldAccent: Color,
     goldBg: Color,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SectionHeading("AGGIUNTE PER FONTE")
+        SectionHeading("FILTRA PER FONTE")
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            addedBySource.forEach { entry ->
+            val allShape = RoundedCornerShape(12.dp)
+            Surface(
+                shape = allShape,
+                color = if (selectedSourceId == null) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                },
+                border = BorderStroke(
+                    1.dp,
+                    if (selectedSourceId == null) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f)
+                    },
+                ),
+                modifier = Modifier
+                    .clip(allShape)
+                    .clickable { onSelectSource(null) },
+            ) {
+                Text(
+                    text = "Tutte",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (selectedSourceId == null) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                )
+            }
+
+            options.forEach { option ->
+                val isSelected = selectedSourceId == option.sourceId
+                val shape = RoundedCornerShape(12.dp)
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                    shape = shape,
+                    color = if (isSelected) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                    },
                     border = BorderStroke(
                         1.dp,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f),
+                        if (isSelected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f)
+                        },
                     ),
+                    modifier = Modifier
+                        .clip(shape)
+                        .clickable { onSelectSource(option.sourceId) },
                 ) {
                     Row(
                         modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
@@ -804,22 +923,28 @@ private fun SourceChipsStrip(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = entry.sourceName,
+                            text = option.sourceName,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
                             maxLines = 1,
                         )
-                        Surface(
-                            shape = CircleShape,
-                            color = goldBg,
-                        ) {
-                            Text(
-                                text = "+${entry.addedCount}",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = goldAccent,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                        if (option.addedCount > 0) {
+                            SourceCountBadge(
+                                text = "+${option.addedCount}",
+                                containerColor = goldBg,
+                                contentColor = goldAccent,
+                            )
+                        }
+                        if (option.updatedCount > 0) {
+                            SourceCountBadge(
+                                text = "${option.updatedCount} mod.",
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
@@ -827,6 +952,37 @@ private fun SourceChipsStrip(
             }
         }
     }
+}
+
+@Composable
+private fun SourceCountBadge(
+    text: String,
+    containerColor: Color,
+    contentColor: Color,
+) {
+    Surface(
+        shape = CircleShape,
+        color = containerColor,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.ExtraBold,
+            color = contentColor,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun SyncSourceEmptyState() {
+    Text(
+        text = "Nessuna modifica per questa fonte in questa sezione.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+    )
 }
 
 @Composable

@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -89,6 +90,7 @@ fun IncomingScreen(
     val sortOption by vm.sortOption.collectAsStateWithLifecycle()
     val syncProgress by vm.syncProgress.collectAsStateWithLifecycle()
     val syncSummary by vm.syncSummary.collectAsStateWithLifecycle()
+    val latestSyncSummary by vm.latestSyncSummary.collectAsStateWithLifecycle()
     val searchQueryState by vm.searchQuery.collectAsStateWithLifecycle()
     val ignoredItems by vm.ignoredItems.collectAsStateWithLifecycle()
     val newlyAddedCount by vm.newlyAddedCountFlow.collectAsStateWithLifecycle()
@@ -200,6 +202,24 @@ fun IncomingScreen(
                                         .copy(alpha = if (isRefreshing) 0.45f else 1f),
                                     modifier = Modifier.size(15.dp),
                                 )
+                            }
+
+                            if (latestSyncSummary != null) {
+                                IconButton(
+                                    onClick = vm::showLatestSyncSummary,
+                                    modifier = Modifier.size(30.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.DateRange,
+                                        contentDescription = "Riepilogo ultimo aggiornamento",
+                                        tint = if (hasActiveFilters) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                }
                             }
 
                             SettingsOrAlertsIconButton(

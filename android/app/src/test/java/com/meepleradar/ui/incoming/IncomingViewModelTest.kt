@@ -284,8 +284,17 @@ class IncomingViewModelTest {
 
         assertEquals(SyncProgressState.Finished, viewModel.syncProgress.value)
         assertEquals(report, viewModel.syncSummary.value)
+        assertEquals(report, viewModel.latestSyncSummary.value)
 
         viewModel.dismissSyncSummary()
         assertEquals(null, viewModel.syncSummary.value)
+        assertEquals(report, viewModel.latestSyncSummary.value)
+
+        viewModel.showLatestSyncSummary()
+        assertEquals(report, viewModel.syncSummary.value)
+
+        viewModel.dismissSyncSummary()
+        assertEquals(null, viewModel.syncSummary.value)
+        assertEquals(report, viewModel.latestSyncSummary.value)
     }
 }

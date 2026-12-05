@@ -76,6 +76,9 @@ class IncomingViewModel(
     private val _syncSummary = MutableStateFlow<SyncReport?>(null)
     val syncSummary: StateFlow<SyncReport?> = _syncSummary.asStateFlow()
 
+    private val _latestSyncSummary = MutableStateFlow<SyncReport?>(null)
+    val latestSyncSummary: StateFlow<SyncReport?> = _latestSyncSummary.asStateFlow()
+
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
@@ -298,6 +301,10 @@ class IncomingViewModel(
         _syncSummary.value = null
     }
 
+    fun showLatestSyncSummary() {
+        _syncSummary.value = _latestSyncSummary.value
+    }
+
     fun refresh(showLoadingState: Boolean = true) {
         if (_isRefreshing.value) return
         if (showLoadingState) {
@@ -326,7 +333,11 @@ class IncomingViewModel(
                 lastObservedRevision = repo.catalogRevisionFlow().value
                 hasLoaded = true
                 _syncProgress.value = SyncProgressState.Finished
-                _syncSummary.value = repo.consumeLastSyncReport()
+                val report = repo.consumeLastSyncReport()
+                _syncSummary.value = report
+                if (report != null) {
+                    _latestSyncSummary.value = report
+                }
                 updateFilteredState()
             } catch (e: CancellationException) {
                 _syncProgress.value = SyncProgressState.Idle

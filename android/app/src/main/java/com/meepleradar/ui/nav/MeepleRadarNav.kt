@@ -10,7 +10,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -317,14 +316,14 @@ fun MeepleRadarNav(
                 val toRoute = targetState.destination.route
                 when {
                     toRoute == ROUTE_DETAIL -> {
-                        slideInVertically(
-                            animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
-                        ) { (it * 0.12f).toInt() } +
+                        slideInHorizontally(
+                            animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+                        ) { it } +
                             scaleIn(
-                                initialScale = 0.94f,
-                                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                                initialScale = 0.97f,
+                                animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
                             ) +
-                            fadeIn(animationSpec = tween(durationMillis = 240))
+                            fadeIn(animationSpec = tween(durationMillis = 220))
                     }
                     else -> {
                         val fromIdx = tabIndexForRoute(fromRoute)
@@ -332,9 +331,9 @@ fun MeepleRadarNav(
                         if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
                             val dir = if (toIdx > fromIdx) 1 else -1
                             slideInHorizontally(
-                                animationSpec = tween(durationMillis = 340, easing = FastOutSlowInEasing),
+                                animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing),
                             ) { fullWidth -> fullWidth * dir } +
-                                fadeIn(animationSpec = tween(durationMillis = 150))
+                                fadeIn(animationSpec = tween(durationMillis = 220))
                         } else {
                             fadeIn(animationSpec = tween(durationMillis = 220))
                         }
@@ -346,10 +345,10 @@ fun MeepleRadarNav(
                 val toRoute = targetState.destination.route
                 when {
                     toRoute == ROUTE_DETAIL -> {
-                        scaleOut(
-                            targetScale = 0.96f,
-                            animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
-                        ) + fadeOut(animationSpec = tween(durationMillis = 220))
+                        slideOutHorizontally(
+                            animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+                        ) { (-it * 0.22f).toInt() } +
+                            fadeOut(animationSpec = tween(durationMillis = 240))
                     }
                     else -> {
                         val fromIdx = tabIndexForRoute(fromRoute)
@@ -357,13 +356,9 @@ fun MeepleRadarNav(
                         if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
                             val dir = if (toIdx > fromIdx) -1 else 1
                             slideOutHorizontally(
-                                animationSpec = tween(durationMillis = 340, easing = FastOutSlowInEasing),
-                            ) { fullWidth -> (fullWidth * 0.35f * dir).toInt() } +
-                                scaleOut(
-                                    targetScale = 0.94f,
-                                    animationSpec = tween(durationMillis = 340, easing = FastOutSlowInEasing),
-                                ) +
-                                fadeOut(animationSpec = tween(durationMillis = 260))
+                                animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing),
+                            ) { fullWidth -> fullWidth * dir } +
+                                fadeOut(animationSpec = tween(durationMillis = 220))
                         } else {
                             fadeOut(animationSpec = tween(durationMillis = 180))
                         }
@@ -375,10 +370,10 @@ fun MeepleRadarNav(
                 val toRoute = targetState.destination.route
                 when {
                     fromRoute == ROUTE_DETAIL -> {
-                        scaleIn(
-                            initialScale = 0.96f,
-                            animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
-                        ) + fadeIn(animationSpec = tween(durationMillis = 220))
+                        slideInHorizontally(
+                            animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+                        ) { (-it * 0.22f).toInt() } +
+                            fadeIn(animationSpec = tween(durationMillis = 220))
                     }
                     else -> {
                         val fromIdx = tabIndexForRoute(fromRoute)
@@ -386,9 +381,9 @@ fun MeepleRadarNav(
                         if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
                             val dir = if (toIdx > fromIdx) 1 else -1
                             slideInHorizontally(
-                                animationSpec = tween(durationMillis = 340, easing = FastOutSlowInEasing),
+                                animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing),
                             ) { fullWidth -> fullWidth * dir } +
-                                fadeIn(animationSpec = tween(durationMillis = 150))
+                                fadeIn(animationSpec = tween(durationMillis = 220))
                         } else {
                             fadeIn(animationSpec = tween(durationMillis = 220))
                         }
@@ -400,14 +395,10 @@ fun MeepleRadarNav(
                 val toRoute = targetState.destination.route
                 when {
                     fromRoute == ROUTE_DETAIL -> {
-                        slideOutVertically(
-                            animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
-                        ) { (it * 0.12f).toInt() } +
-                            scaleOut(
-                                targetScale = 0.94f,
-                                animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
-                            ) +
-                            fadeOut(animationSpec = tween(durationMillis = 200))
+                        slideOutHorizontally(
+                            animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+                        ) { it } +
+                            fadeOut(animationSpec = tween(durationMillis = 220))
                     }
                     else -> {
                         val fromIdx = tabIndexForRoute(fromRoute)
@@ -415,13 +406,9 @@ fun MeepleRadarNav(
                         if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
                             val dir = if (toIdx > fromIdx) -1 else 1
                             slideOutHorizontally(
-                                animationSpec = tween(durationMillis = 340, easing = FastOutSlowInEasing),
-                            ) { fullWidth -> (fullWidth * 0.35f * dir).toInt() } +
-                                scaleOut(
-                                    targetScale = 0.94f,
-                                    animationSpec = tween(durationMillis = 340, easing = FastOutSlowInEasing),
-                                ) +
-                                fadeOut(animationSpec = tween(durationMillis = 260))
+                                animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing),
+                            ) { fullWidth -> fullWidth * dir } +
+                                fadeOut(animationSpec = tween(durationMillis = 220))
                         } else {
                             fadeOut(animationSpec = tween(durationMillis = 180))
                         }
