@@ -316,6 +316,7 @@ fun PreordersScreen(
         SyncSummaryDialog(
             report = report,
             onDismiss = vm::dismissSyncSummary,
+            onOpenItem = onOpenAlertItem,
         )
     }
 }

@@ -1002,8 +1002,83 @@ class DefaultListingRepositoryTest {
             ),
             report?.addedBySource,
         )
+        assertEquals(listOf("Ark Nova", "Brass", "Dune"), report?.addedItems?.map { it.title })
+        assertEquals(listOf("game:13", "game:11", "game:12"), report?.addedItems?.map { it.itemKey })
+        assertEquals(1, report?.updatedItems?.size)
+        val updatedCatan = report?.updatedItems?.single()
+        assertEquals("game:10", updatedCatan?.itemKey)
+        assertEquals("Catan", updatedCatan?.title)
+        assertEquals("DungeonDice", updatedCatan?.sourceName)
+        assertEquals(com.meepleradar.data.model.SyncChangeKind.PRICE_DROP, updatedCatan?.changeKind)
+        assertEquals("35,00 € → 29,90 €", updatedCatan?.changeSummary)
         // Lettura one-shot: la seconda chiamata restituisce null
         assertEquals(null, repository.consumeLastSyncReport())
+    }
+
+    @Test
+    fun `sync descrive variazioni di disponibilita e data e ignora aggiornamenti del solo updatedAt`() = runTest {
+        val baseTimeMs = 1_776_600_000_000L
+        val touchedOnlyTimestamp = listing(id = 1, gameId = 10, title = "Wingspan")
+            .copy(sourceId = "s1", availability = "InStock", updatedAt = "2026-04-18T10:00:00Z")
+        val availabilityChanged = listing(id = 2, gameId = 11, title = "Dune: Imperium")
+            .copy(sourceId = "s2", availability = "OutOfStock")
+        val dateChanged = listing(id = 3, gameId = 12, title = "Heat: Tunnel Vision")
+            .copy(sourceId = "s1", releaseDate = today.plusDays(10), availability = "PreOrder")
+
+        val deltaListings = listOf(
+            touchedOnlyTimestamp.copy(updatedAt = "2026-04-19T12:00:00Z"),
+            availabilityChanged.copy(availability = "InStock"),
+            dateChanged.copy(releaseDate = today.plusDays(25)),
+        )
+        val sources = listOf(
+            Source("s1", "DungeonDice"),
+            Source("s2", "MagicMerchant"),
+        )
+
+        val api = object : SupabaseApi {
+            override suspend fun listings(): List<Listing> = emptyList()
+            override suspend fun listingsUpdatedSince(sinceIso: String): List<Listing> = deltaListings
+            override suspend fun games(): List<Game> = emptyList()
+            override suspend fun gamesUpdatedSince(sinceIso: String): List<Game> = emptyList()
+            override suspend fun sources(): List<Source> = sources
+            override suspend fun products(): List<Product> = emptyList()
+            override suspend fun productsUpdatedSince(sinceIso: String): List<Product> = emptyList()
+            override suspend fun userActions(): List<UserActionRow> = emptyList()
+            override suspend fun insertAction(row: UserActionRow) = Unit
+            override suspend fun saveGameToDatabase(item: IncomingItem, selectedListingIdsToLink: List<Long>): Long? = null
+        }
+
+        val cache = FakeLocalCacheStore(
+            CachedDatabase(
+                listings = listOf(touchedOnlyTimestamp, availabilityChanged, dateChanged),
+                games = listOf(game(10, "Wingspan"), game(11, "Dune: Imperium"), game(12, "Heat: Tunnel Vision")),
+                sources = sources,
+                lastIncrementalSyncAt = "2026-04-19T00:00:00Z",
+                lastFullSyncAt = baseTimeMs,
+            ),
+        )
+        val repository = DefaultListingRepository(
+            api = api,
+            favoriteStore = FakeFavoriteStore(),
+            localCacheStore = cache,
+            clockMs = { baseTimeMs + 60_000L },
+        )
+
+        repository.incoming(today, forceRefresh = true)
+        val report = repository.consumeLastSyncReport()
+
+        assertEquals(0, report?.totalAdded)
+        // Wingspan ha cambiato solo updatedAt e viene ignorato
+        assertEquals(2, report?.updatedCount)
+        assertEquals(listOf("Dune: Imperium", "Heat: Tunnel Vision"), report?.updatedItems?.map { it.title })
+
+        val duneUpdate = report?.updatedItems?.get(0)
+        assertEquals(com.meepleradar.data.model.SyncChangeKind.AVAILABILITY, duneUpdate?.changeKind)
+        assertEquals("Non disponibile → Disponibile", duneUpdate?.changeSummary)
+
+        val heatUpdate = report?.updatedItems?.get(1)
+        assertEquals(com.meepleradar.data.model.SyncChangeKind.DATE, heatUpdate?.changeKind)
+        assertTrue(heatUpdate?.changeSummary.orEmpty().startsWith("Uscita:"))
     }
 
     @Test

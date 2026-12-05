@@ -166,11 +166,31 @@ enum class SyncMode {
     OFFLINE_FALLBACK,
 }
 
+enum class SyncChangeKind {
+    ADDED,
+    PRICE_DROP,
+    PRICE_INCREASE,
+    AVAILABILITY,
+    DATE,
+    OTHER,
+}
+
+data class SyncChangedOffer(
+    val itemKey: String,
+    val title: String,
+    val sourceId: String,
+    val sourceName: String,
+    val changeSummary: String,
+    val changeKind: SyncChangeKind,
+)
+
 data class SyncReport(
     val totalAdded: Int,
     val addedBySource: List<SourceAdditionCount>,
     val updatedCount: Int = 0,
     val syncMode: SyncMode,
     val timestampMs: Long = System.currentTimeMillis(),
+    val addedItems: List<SyncChangedOffer> = emptyList(),
+    val updatedItems: List<SyncChangedOffer> = emptyList(),
 )
 

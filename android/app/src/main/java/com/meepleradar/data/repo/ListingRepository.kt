@@ -4,6 +4,7 @@ import com.meepleradar.data.local.CachedDatabase
 import com.meepleradar.data.local.FavoriteStore
 import com.meepleradar.data.local.LocalCacheStore
 import com.meepleradar.data.model.Action
+import com.meepleradar.data.model.AvailabilityStatus
 import com.meepleradar.data.model.Game
 import com.meepleradar.data.model.GameSavePreview
 import com.meepleradar.data.model.IncomingItem
@@ -13,14 +14,18 @@ import com.meepleradar.data.model.PriceHistoryEntry
 import com.meepleradar.data.model.Product
 import com.meepleradar.data.model.Source
 import com.meepleradar.data.model.SourceAdditionCount
+import com.meepleradar.data.model.SyncChangeKind
+import com.meepleradar.data.model.SyncChangedOffer
 import com.meepleradar.data.model.SyncMode
 import com.meepleradar.data.model.SyncReport
 import com.meepleradar.data.model.UserAlert
+import com.meepleradar.data.model.availabilityStatus
 import com.meepleradar.data.remote.SupabaseApi
 import com.meepleradar.data.remote.UserActionRow
 import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
@@ -266,7 +271,13 @@ class DefaultListingRepository(
         onProgress?.invoke(10, "Verifica azioni utente…")
         val (userActions, db) = coroutineScope {
             val actionsDeferred = async { getUserActions(forceRefresh = forceRefresh) }
-            val dbDeferred = async { ensureDatabase(forceRefresh = forceRefresh, onProgress = onProgress) }
+            val dbDeferred = async {
+                ensureDatabase(
+                    forceRefresh = forceRefresh,
+                    today = today,
+                    onProgress = onProgress,
+                )
+            }
             actionsDeferred.await() to dbDeferred.await()
         }
         onProgress?.invoke(95, "Elaborazione preferiti e filtri…")
@@ -906,7 +917,7 @@ class DefaultListingRepository(
         val userActions = getUserActions(forceRefresh = true)
         val actionsMap = latestActionsByKey(userActions)
         val ignoredKeys = actionsMap.filterValues { it == Action.IGNORED }.keys
-        val db = ensureDatabase(forceRefresh = true, forceFullSync = true)
+        val db = ensureDatabase(forceRefresh = true, forceFullSync = true, today = today)
         syncDerivedFlows(db, ignoredKeys, today)
         notifyCatalogUpdated()
         return LocalCacheStats(
@@ -961,6 +972,7 @@ class DefaultListingRepository(
     private suspend fun ensureDatabase(
         forceRefresh: Boolean,
         forceFullSync: Boolean = false,
+        today: LocalDate = LocalDate.now(),
         onProgress: ((percent: Int, message: String) -> Unit)? = null,
     ): CachedDatabase {
         onProgress?.invoke(25, "Caricamento database locale…")
@@ -979,6 +991,7 @@ class DefaultListingRepository(
 
         val previousListings = cached?.listings.orEmpty()
         val hadPreviousCatalog = previousListings.isNotEmpty()
+        val effectiveToday = if (today == LocalDate.MIN) LocalDate.now() else today
 
         if (canUseIncremental) {
             onProgress?.invoke(40, "Sincronizzazione incrementale…")
@@ -1005,9 +1018,12 @@ class DefaultListingRepository(
                         buildSyncReport(
                             previousListings = previousListings,
                             currentListings = updatedDb.listings,
+                            games = updatedDb.games,
+                            products = updatedDb.products,
                             sources = updatedDb.sources,
                             syncMode = SyncMode.INCREMENTAL,
                             timestampMs = clockMs(),
+                            today = effectiveToday,
                         ),
                     )
                     return updatedDb
@@ -1100,9 +1116,12 @@ class DefaultListingRepository(
                     buildSyncReport(
                         previousListings = previousListings,
                         currentListings = cached.listings,
+                        games = cached.games,
+                        products = cached.products,
                         sources = cached.sources,
                         syncMode = if (hadPreviousCatalog) SyncMode.FULL else SyncMode.INITIAL,
                         timestampMs = clockMs(),
+                        today = effectiveToday,
                     ),
                 )
             }
@@ -1114,30 +1133,37 @@ class DefaultListingRepository(
     private fun buildSyncReport(
         previousListings: List<Listing>,
         currentListings: List<Listing>,
+        games: List<Game>,
+        products: List<Product>,
         sources: List<Source>,
         syncMode: SyncMode,
         timestampMs: Long,
+        today: LocalDate,
     ): SyncReport {
         val previousById = previousListings
             .filterNot { it.isAccessory() }
             .associateBy { it.id }
         val currentNonAccessories = currentListings.filterNot { it.isAccessory() }
         val addedListings = currentNonAccessories.filter { it.id !in previousById }
-        val updatedCount = if (syncMode == SyncMode.INITIAL) {
-            0
-        } else {
-            currentNonAccessories.count { listing ->
-                val previous = previousById[listing.id]
-                previous != null && previous != listing
-            }
-        }
         val sourcesById = sources.associateBy { it.id }
+        val gamesById = games.associateBy { it.id }
+        val productsById = products.associateBy { it.id }
+
+        fun resolveSourceName(sourceId: String): String =
+            sourcesById[sourceId]?.name?.takeIf(String::isNotBlank) ?: sourceId
+
+        fun resolveTitle(listing: Listing): String =
+            listing.title.trim().takeIf(String::isNotEmpty)
+                ?: listing.productId?.let { productsById[it]?.title }?.trim()?.takeIf(String::isNotEmpty)
+                ?: listing.gameId?.let { gamesById[it]?.name }?.trim()?.takeIf(String::isNotEmpty)
+                ?: "Offerta #${listing.id}"
+
         val addedBySource = addedListings
             .groupBy { it.sourceId }
             .map { (sourceId, listingsForSource) ->
                 SourceAdditionCount(
                     sourceId = sourceId,
-                    sourceName = sourcesById[sourceId]?.name?.takeIf(String::isNotBlank) ?: sourceId,
+                    sourceName = resolveSourceName(sourceId),
                     addedCount = listingsForSource.size,
                 )
             }
@@ -1145,13 +1171,206 @@ class DefaultListingRepository(
                 compareByDescending<SourceAdditionCount> { it.addedCount }
                     .thenBy { it.sourceName.lowercase(Locale.ROOT) },
             )
+
+        val addedItems = if (syncMode == SyncMode.INITIAL) {
+            emptyList()
+        } else {
+            addedListings
+                .map { listing ->
+                    SyncChangedOffer(
+                        itemKey = keyOf(listing),
+                        title = resolveTitle(listing),
+                        sourceId = listing.sourceId,
+                        sourceName = resolveSourceName(listing.sourceId),
+                        changeSummary = describeAddedListing(listing, today),
+                        changeKind = SyncChangeKind.ADDED,
+                    )
+                }
+                .sortedWith(
+                    compareBy<SyncChangedOffer> { it.title.lowercase(Locale.ROOT) }
+                        .thenBy { it.sourceName.lowercase(Locale.ROOT) },
+                )
+        }
+
+        val updatedItems = if (syncMode == SyncMode.INITIAL) {
+            emptyList()
+        } else {
+            currentNonAccessories
+                .mapNotNull { listing ->
+                    val previous = previousById[listing.id] ?: return@mapNotNull null
+                    val (summary, kind) = describeListingUpdate(previous, listing, today) ?: return@mapNotNull null
+                    SyncChangedOffer(
+                        itemKey = keyOf(listing),
+                        title = resolveTitle(listing),
+                        sourceId = listing.sourceId,
+                        sourceName = resolveSourceName(listing.sourceId),
+                        changeSummary = summary,
+                        changeKind = kind,
+                    )
+                }
+                .sortedWith(
+                    compareBy<SyncChangedOffer> { updatePriority(it.changeKind) }
+                        .thenBy { it.title.lowercase(Locale.ROOT) }
+                        .thenBy { it.sourceName.lowercase(Locale.ROOT) },
+                )
+        }
+
         return SyncReport(
             totalAdded = addedListings.size,
             addedBySource = addedBySource,
-            updatedCount = updatedCount,
+            updatedCount = updatedItems.size,
             syncMode = syncMode,
             timestampMs = timestampMs,
+            addedItems = addedItems,
+            updatedItems = updatedItems,
         )
+    }
+
+    private fun updatePriority(kind: SyncChangeKind): Int = when (kind) {
+        SyncChangeKind.PRICE_DROP -> 0
+        SyncChangeKind.AVAILABILITY -> 1
+        SyncChangeKind.DATE -> 2
+        SyncChangeKind.PRICE_INCREASE -> 3
+        SyncChangeKind.OTHER -> 4
+        SyncChangeKind.ADDED -> 5
+    }
+
+    private fun describeAddedListing(listing: Listing, today: LocalDate): String {
+        val parts = mutableListOf<String>()
+        formatSyncPrice(listing.price, listing.currency)?.let { parts += it }
+        val status = availabilityStatus(
+            value = listing.availability,
+            releaseDate = listing.releaseDate,
+            today = today,
+            reprintDate = listing.reprintDate,
+        )
+        if (status != AvailabilityStatus.UNKNOWN) {
+            parts += syncAvailabilityLabel(status)
+        }
+        listing.releaseDate
+            ?.takeIf { !it.isBefore(today) }
+            ?.let { parts += "Uscita ${it.format(SYNC_DATE_FORMAT)}" }
+        return if (parts.isEmpty()) "Nuova offerta" else parts.joinToString(" • ")
+    }
+
+    private fun describeListingUpdate(
+        previous: Listing,
+        current: Listing,
+        today: LocalDate,
+    ): Pair<String, SyncChangeKind>? {
+        val parts = mutableListOf<String>()
+        var primaryKind: SyncChangeKind? = null
+
+        val priceChanged = previous.price != current.price || previous.currency != current.currency
+        if (priceChanged) {
+            val prevPriceLabel = formatSyncPrice(previous.price, previous.currency)
+            val currPriceLabel = formatSyncPrice(current.price, current.currency)
+            when {
+                prevPriceLabel != null && currPriceLabel != null -> {
+                    parts += "$prevPriceLabel → $currPriceLabel"
+                    val prevAmount = previous.price
+                    val currAmount = current.price
+                    if (previous.currency == current.currency && prevAmount != null && currAmount != null) {
+                        primaryKind = when {
+                            currAmount < prevAmount -> SyncChangeKind.PRICE_DROP
+                            currAmount > prevAmount -> SyncChangeKind.PRICE_INCREASE
+                            else -> SyncChangeKind.OTHER
+                        }
+                    } else {
+                        primaryKind = SyncChangeKind.OTHER
+                    }
+                }
+                currPriceLabel != null -> {
+                    parts += "Prezzo: $currPriceLabel"
+                    primaryKind = SyncChangeKind.OTHER
+                }
+                else -> {
+                    parts += "Prezzo rimosso"
+                    primaryKind = SyncChangeKind.OTHER
+                }
+            }
+        }
+
+        val prevStatus = availabilityStatus(
+            value = previous.availability,
+            releaseDate = previous.releaseDate,
+            today = today,
+            reprintDate = previous.reprintDate,
+        )
+        val currStatus = availabilityStatus(
+            value = current.availability,
+            releaseDate = current.releaseDate,
+            today = today,
+            reprintDate = current.reprintDate,
+        )
+        if (prevStatus != currStatus) {
+            parts += "${syncAvailabilityLabel(prevStatus)} → ${syncAvailabilityLabel(currStatus)}"
+            if (primaryKind == null) {
+                primaryKind = SyncChangeKind.AVAILABILITY
+            }
+        }
+
+        if (previous.releaseDate != current.releaseDate) {
+            val prevDate = previous.releaseDate?.format(SYNC_DATE_FORMAT)
+            val currDate = current.releaseDate?.format(SYNC_DATE_FORMAT)
+            parts += when {
+                prevDate != null && currDate != null -> "Uscita: $prevDate → $currDate"
+                currDate != null -> "Uscita: $currDate"
+                else -> "Data uscita rimossa"
+            }
+            if (primaryKind == null) {
+                primaryKind = SyncChangeKind.DATE
+            }
+        }
+
+        if (previous.reprintDate != current.reprintDate) {
+            val prevDate = previous.reprintDate?.format(SYNC_DATE_FORMAT)
+            val currDate = current.reprintDate?.format(SYNC_DATE_FORMAT)
+            parts += when {
+                prevDate != null && currDate != null -> "Ristampa: $prevDate → $currDate"
+                currDate != null -> "Ristampa: $currDate"
+                else -> "Data ristampa rimossa"
+            }
+            if (primaryKind == null) {
+                primaryKind = SyncChangeKind.DATE
+            }
+        }
+
+        if (parts.isNotEmpty()) {
+            return parts.joinToString(" • ") to (primaryKind ?: SyncChangeKind.OTHER)
+        }
+
+        val hasOtherContentChanges = previous.title.trim() != current.title.trim() ||
+            previous.url != current.url ||
+            previous.description != current.description ||
+            previous.gameId != current.gameId ||
+            previous.productId != current.productId
+
+        return if (hasOtherContentChanges) {
+            "Dettagli offerta aggiornati" to SyncChangeKind.OTHER
+        } else {
+            null
+        }
+    }
+
+    private fun formatSyncPrice(amount: Double?, currency: String?): String? {
+        if (amount == null || !amount.isFinite()) return null
+        val effectiveCurrency = currency?.takeIf(String::isNotBlank) ?: "EUR"
+        return if (effectiveCurrency == "EUR") {
+            "%.2f €".format(Locale.ITALY, amount)
+        } else {
+            "%.2f %s".format(Locale.US, amount, effectiveCurrency)
+        }
+    }
+
+    private fun syncAvailabilityLabel(status: AvailabilityStatus): String = when (status) {
+        AvailabilityStatus.AVAILABLE -> "Disponibile"
+        AvailabilityStatus.UNAVAILABLE -> "Non disponibile"
+        AvailabilityStatus.PREORDER -> "In preordine"
+        AvailabilityStatus.BACKORDER -> "Su ordinazione"
+        AvailabilityStatus.REPRINT -> "In ristampa"
+        AvailabilityStatus.DISCONTINUED -> "Fuori produzione"
+        AvailabilityStatus.UNKNOWN -> "Da verificare"
     }
 
     private suspend fun fetchIncrementalDelta(sinceIso: String): DeltaOutcome = try {
@@ -1230,7 +1449,7 @@ class DefaultListingRepository(
         forceRefresh: Boolean,
         onProgress: ((percent: Int, message: String) -> Unit)? = null,
     ): List<IncomingItem> {
-        val db = ensureDatabase(forceRefresh = forceRefresh, onProgress = onProgress)
+        val db = ensureDatabase(forceRefresh = forceRefresh, today = today, onProgress = onProgress)
 
         onProgress?.invoke(95, "Elaborazione preferiti e filtri…")
 
@@ -1378,5 +1597,6 @@ class DefaultListingRepository(
         const val USER_ACTIONS_TTL_MS = 60_000L
         const val PRICE_DROPS_TTL_MS = 10L * 60_000L
         const val FULL_SYNC_INTERVAL_MS = 7L * 24L * 60L * 60L * 1000L
+        val SYNC_DATE_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
     }
 }

@@ -316,6 +316,7 @@ fun NewsScreen(
         SyncSummaryDialog(
             report = report,
             onDismiss = vm::dismissSyncSummary,
+            onOpenItem = onOpenAlertItem,
         )
     }
 }
