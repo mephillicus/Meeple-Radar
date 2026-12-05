@@ -106,20 +106,6 @@ fun FavoritesScreen(
                             count = ignoredItems.size,
                             onClick = { showIgnoredSheet = true },
                         )
-
-                        HeaderActionCapsule {
-                            IconButton(
-                                onClick = { vm.refresh(showLoadingState = false, forceRefresh = true) },
-                                modifier = Modifier.size(30.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Refresh,
-                                    contentDescription = "Aggiorna preferiti",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(15.dp),
-                                )
-                            }
-                        }
                     }
                 },
             )
@@ -128,6 +114,21 @@ fun FavoritesScreen(
                 query = searchQuery,
                 placeholder = "Cerca nei preferiti...",
                 onQueryChange = vm::setSearchQuery,
+                trailingContent = {
+                    HeaderActionCapsule(height = 40.dp) {
+                        IconButton(
+                            onClick = { vm.refresh(showLoadingState = false, forceRefresh = true) },
+                            modifier = Modifier.size(30.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Refresh,
+                                contentDescription = "Aggiorna preferiti",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(15.dp),
+                            )
+                        }
+                    }
+                },
             )
 
             Row(

@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -88,6 +89,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.meepleradar.ui.theme.BggGoldDarkText
@@ -237,6 +239,7 @@ fun CompactSearchBar(
     placeholder: String,
     onQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier,
+    trailingContent: (@Composable () -> Unit)? = null,
 ) {
     var isFocused by remember { mutableStateOf(false) }
     val bgColors = MaterialTheme.boardGameColors
@@ -272,82 +275,91 @@ fun CompactSearchBar(
         label = "SearchBarElevation",
     )
 
-    Surface(
-        shape = RoundedCornerShape(13.dp),
-        border = BorderStroke(if (isFocused) 1.5.dp else 1.dp, borderColor),
-        color = containerColor,
-        shadowElevation = elevation,
+    Row(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .padding(bottom = 8.dp)
-            .height(40.dp),
+            .padding(bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Surface(
+            shape = RoundedCornerShape(13.dp),
+            border = BorderStroke(if (isFocused) 1.5.dp else 1.dp, borderColor),
+            color = containerColor,
+            shadowElevation = elevation,
+            modifier = Modifier
+                .weight(1f)
+                .height(40.dp),
         ) {
-            Icon(
-                imageVector = Icons.Filled.Search,
-                contentDescription = "Cerca",
-                modifier = Modifier.size(16.dp),
-                tint = iconTint,
-            )
-
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
-                ),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                modifier = Modifier
-                    .weight(1f)
-                    .onFocusChanged { isFocused = it.isFocused },
-                decorationBox = { innerTextField ->
-                    if (query.isEmpty()) {
-                        Text(
-                            text = placeholder,
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    innerTextField()
-                },
-            )
-
-            AnimatedVisibility(
-                visible = query.isNotEmpty(),
-                enter = fadeIn(tween(150)) + scaleIn(tween(150), initialScale = 0.75f),
-                exit = fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.75f),
+            Row(
+                modifier = Modifier.padding(horizontal = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+                Icon(
+                    imageVector = Icons.Filled.Search,
+                    contentDescription = "Cerca",
+                    modifier = Modifier.size(16.dp),
+                    tint = iconTint,
+                )
+
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     modifier = Modifier
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .clickable(
-                            onClickLabel = "Cancella",
-                            role = Role.Button,
-                        ) { onQueryChange("") },
+                        .weight(1f)
+                        .onFocusChanged { isFocused = it.isFocused },
+                    decorationBox = { innerTextField ->
+                        if (query.isEmpty()) {
+                            Text(
+                                text = placeholder,
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        innerTextField()
+                    },
+                )
+
+                AnimatedVisibility(
+                    visible = query.isNotEmpty(),
+                    enter = fadeIn(tween(150)) + scaleIn(tween(150), initialScale = 0.75f),
+                    exit = fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.75f),
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = "Cancella",
-                            modifier = Modifier.size(13.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .clickable(
+                                onClickLabel = "Cancella",
+                                role = Role.Button,
+                            ) { onQueryChange("") },
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "Cancella",
+                                modifier = Modifier.size(13.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
         }
+
+        trailingContent?.invoke()
     }
 }
 
@@ -832,6 +844,7 @@ fun HeaderCountPill(
 fun HeaderActionCapsule(
     modifier: Modifier = Modifier,
     highlighted: Boolean = false,
+    height: Dp = 34.dp,
     content: @Composable RowScope.() -> Unit,
 ) {
     val bgColors = MaterialTheme.boardGameColors
@@ -855,15 +868,17 @@ fun HeaderActionCapsule(
     )
 
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(if (height >= 38.dp) 13.dp else 12.dp),
         color = containerColor,
         border = BorderStroke(1.dp, borderColor),
-        modifier = modifier.height(34.dp),
+        modifier = modifier
+            .height(height)
+            .defaultMinSize(minWidth = height),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
             content = content,
         )
     }
@@ -1451,6 +1466,15 @@ private fun HeaderControlsPreview() {
                     query = "",
                     placeholder = "Cerca nella lista...",
                     onQueryChange = {},
+                    trailingContent = {
+                        HeaderActionCapsule(height = 40.dp) {
+                            SettingsOrAlertsIconButton(
+                                unreadAlertCount = 0,
+                                hasActiveFilters = false,
+                                onClick = {},
+                            )
+                        }
+                    },
                 )
             }
         }

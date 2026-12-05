@@ -185,30 +185,6 @@ fun PreordersScreen(
                             unseenCount = unseenCount,
                             onClick = { showMarkAllSeenDialog = true },
                         )
-
-                        HeaderActionCapsule(highlighted = hasActiveFilters) {
-                            IconButton(
-                                onClick = { vm.refresh(showLoadingState = state !is PreordersUiState.Content) },
-                                enabled = !isRefreshing,
-                                modifier = Modifier.size(30.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Refresh,
-                                    contentDescription = "Aggiorna",
-                                    tint = (if (hasActiveFilters) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
-                                        .copy(alpha = if (isRefreshing) 0.45f else 1f),
-                                    modifier = Modifier.size(15.dp),
-                                )
-                            }
-
-                            SettingsOrAlertsIconButton(
-                                unreadAlertCount = unreadAlertCount,
-                                hasActiveFilters = hasActiveFilters,
-                                onClick = {
-                                    openDrawerTab = if (unreadAlertCount > 0 && alertsVm != null) 1 else 0
-                                },
-                            )
-                        }
                     }
                 },
             )
@@ -217,6 +193,34 @@ fun PreordersScreen(
                 query = searchQueryState,
                 placeholder = "Cerca nei preordini...",
                 onQueryChange = vm::setSearchQuery,
+                trailingContent = {
+                    HeaderActionCapsule(
+                        highlighted = hasActiveFilters,
+                        height = 40.dp,
+                    ) {
+                        IconButton(
+                            onClick = { vm.refresh(showLoadingState = state !is PreordersUiState.Content) },
+                            enabled = !isRefreshing,
+                            modifier = Modifier.size(30.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Refresh,
+                                contentDescription = "Aggiorna",
+                                tint = (if (hasActiveFilters) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                                    .copy(alpha = if (isRefreshing) 0.45f else 1f),
+                                modifier = Modifier.size(15.dp),
+                            )
+                        }
+
+                        SettingsOrAlertsIconButton(
+                            unreadAlertCount = unreadAlertCount,
+                            hasActiveFilters = hasActiveFilters,
+                            onClick = {
+                                openDrawerTab = if (unreadAlertCount > 0 && alertsVm != null) 1 else 0
+                            },
+                        )
+                    }
+                },
             )
 
             if (syncProgress is SyncProgressState.Progress) {

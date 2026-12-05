@@ -152,39 +152,6 @@ fun MyCollectionScreen(
                                 active = onlyWithExpansionDot,
                                 onToggle = { vm.toggleOnlyWithExpansionDot() },
                             )
-                            HeaderActionCapsule(highlighted = hasActiveFilters) {
-                                IconButton(
-                                    onClick = { vm.refresh() },
-                                    enabled = !contentState.refreshing,
-                                    modifier = Modifier.size(30.dp),
-                                ) {
-                                    Icon(
-                                        Icons.Filled.Refresh,
-                                        contentDescription = "Aggiorna collezione BGG",
-                                        tint = (if (hasActiveFilters) {
-                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        }).copy(alpha = if (contentState.refreshing) 0.45f else 1f),
-                                        modifier = Modifier.size(15.dp),
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { showFilters = true },
-                                    modifier = Modifier.size(30.dp),
-                                ) {
-                                    Icon(
-                                        Icons.Filled.Settings,
-                                        contentDescription = "Filtri",
-                                        tint = if (hasActiveFilters) {
-                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        modifier = Modifier.size(15.dp),
-                                    )
-                                }
-                            }
                         }
                     }
                 },
@@ -195,6 +162,44 @@ fun MyCollectionScreen(
                     query = searchQuery,
                     placeholder = "Cerca nella collezione...",
                     onQueryChange = vm::setSearchQuery,
+                    trailingContent = {
+                        HeaderActionCapsule(
+                            highlighted = hasActiveFilters,
+                            height = 40.dp,
+                        ) {
+                            IconButton(
+                                onClick = { vm.refresh() },
+                                enabled = !contentState.refreshing,
+                                modifier = Modifier.size(30.dp),
+                            ) {
+                                Icon(
+                                    Icons.Filled.Refresh,
+                                    contentDescription = "Aggiorna collezione BGG",
+                                    tint = (if (hasActiveFilters) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }).copy(alpha = if (contentState.refreshing) 0.45f else 1f),
+                                    modifier = Modifier.size(15.dp),
+                                )
+                            }
+                            IconButton(
+                                onClick = { showFilters = true },
+                                modifier = Modifier.size(30.dp),
+                            ) {
+                                Icon(
+                                    Icons.Filled.Settings,
+                                    contentDescription = "Filtri",
+                                    tint = if (hasActiveFilters) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.size(15.dp),
+                                )
+                            }
+                        }
+                    },
                 )
             }
 
