@@ -16,12 +16,14 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -35,6 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -48,7 +51,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
@@ -81,6 +84,8 @@ import com.meepleradar.ui.preorders.PreordersScreen
 import com.meepleradar.ui.preorders.PreordersViewModel
 import com.meepleradar.ui.mycollection.BggCollectionViewModel
 import com.meepleradar.ui.mycollection.MyCollectionScreen
+import com.meepleradar.ui.theme.boardGameColors
+import com.meepleradar.ui.theme.tabularNumbers
 
 const val ROUTE_INCOMING = "incoming"
 const val ROUTE_NEWS = "news"
@@ -179,13 +184,49 @@ fun MeepleRadarNav(
                     animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
                 ) { it } + fadeOut(animationSpec = tween(durationMillis = 180)),
             ) {
+                val bgColors = MaterialTheme.boardGameColors
+                val navItemColors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                    indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = if (bgColors.isDark) 0.22f else 0.14f),
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    MaterialTheme.colorScheme.surface,
+                                    MaterialTheme.colorScheme.background,
+                                ),
+                            ),
+                        )
                         .navigationBarsPadding(),
                 ) {
-                    NavigationBar(windowInsets = WindowInsets(0)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.5.dp)
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(
+                                        Color.Transparent,
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                                        bgColors.goldAccent.copy(alpha = 0.72f),
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                                        Color.Transparent,
+                                    ),
+                                ),
+                            ),
+                    )
+                    NavigationBar(
+                        containerColor = Color.Transparent,
+                        tonalElevation = 0.dp,
+                        windowInsets = WindowInsets(0),
+                    ) {
                         val isIncoming = selectedTab == ROUTE_INCOMING
                         val isNews = selectedTab == ROUTE_NEWS
                         val isPreorders = selectedTab == ROUTE_PREORDERS
@@ -195,18 +236,20 @@ fun MeepleRadarNav(
                         NavigationBarItem(
                             selected = isIncoming,
                             onClick = { selectedTab = ROUTE_INCOMING },
+                            colors = navItemColors,
                             icon = {
                                 AnimatedNavTabIcon(selected = isIncoming) {
                                     Icon(Icons.Filled.Home, contentDescription = null)
                                 }
                             },
-                            label = { Text("Lista") },
+                            label = { Text("Lista", maxLines = 1, softWrap = false) },
                         )
                         val newlyAddedCount by container.repository.newlyAddedCountFlow().collectAsStateWithLifecycle()
                         val preorderCount by container.repository.preorderCountFlow().collectAsStateWithLifecycle()
                         NavigationBarItem(
                             selected = isNews,
                             onClick = { selectedTab = ROUTE_NEWS },
+                            colors = navItemColors,
                             icon = {
                                 AnimatedNavTabIcon(selected = isNews) {
                                     Box {
@@ -219,36 +262,44 @@ fun MeepleRadarNav(
                                                     .align(Alignment.TopEnd)
                                                     .offset(x = 10.dp, y = (-4).dp),
                                             ) {
-                                                Text(
-                                                    text = "$newlyAddedCount",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontSize = 9.sp,
-                                                    maxLines = 1,
-                                                    softWrap = false,
-                                                    color = MaterialTheme.colorScheme.onTertiary,
-                                                    fontWeight = FontWeight.Bold,
-                                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
-                                                )
+                                                AnimatedContent(
+                                                    targetState = newlyAddedCount,
+                                                    transitionSpec = {
+                                                        (fadeIn(tween(160)) + scaleIn(tween(160), initialScale = 0.8f)) togetherWith
+                                                            fadeOut(tween(120))
+                                                    },
+                                                    label = "NewsNavBadge",
+                                                ) { count ->
+                                                    Text(
+                                                        text = "$count",
+                                                        style = MaterialTheme.typography.labelSmall.tabularNumbers(),
+                                                        fontSize = 9.sp,
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                        color = MaterialTheme.colorScheme.onTertiary,
+                                                        fontWeight = FontWeight.Bold,
+                                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                                                    )
+                                                }
                                             }
                                         }
                                     }
                                 }
                             },
-                            label = { Text("Novità") },
+                            label = { Text("Novità", maxLines = 1, softWrap = false) },
                         )
                         NavigationBarItem(
                             selected = isPreorders,
                             onClick = { selectedTab = ROUTE_PREORDERS },
+                            colors = navItemColors,
                             icon = {
                                 AnimatedNavTabIcon(selected = isPreorders) {
                                     Box {
                                         Icon(
                                             imageVector = MeepleVector,
                                             contentDescription = null,
-                                            tint = Color(0xFF3B82F6),
-                                            modifier = Modifier
-                                                .size(24.dp)
-                                                .blur(1.dp),
+                                            tint = if (bgColors.isDark) Color(0xFF60A5FA) else Color(0xFF2563EB),
+                                            modifier = Modifier.size(24.dp),
                                         )
                                         if (preorderCount > 0) {
                                             Surface(
@@ -258,55 +309,78 @@ fun MeepleRadarNav(
                                                     .align(Alignment.TopEnd)
                                                     .offset(x = 10.dp, y = (-4).dp),
                                             ) {
-                                                Text(
-                                                    text = "$preorderCount",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontSize = 9.sp,
-                                                    maxLines = 1,
-                                                    softWrap = false,
-                                                    color = MaterialTheme.colorScheme.onPrimary,
-                                                    fontWeight = FontWeight.Bold,
-                                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
-                                                )
+                                                AnimatedContent(
+                                                    targetState = preorderCount,
+                                                    transitionSpec = {
+                                                        (fadeIn(tween(160)) + scaleIn(tween(160), initialScale = 0.8f)) togetherWith
+                                                            fadeOut(tween(120))
+                                                    },
+                                                    label = "PreordersNavBadge",
+                                                ) { count ->
+                                                    Text(
+                                                        text = "$count",
+                                                        style = MaterialTheme.typography.labelSmall.tabularNumbers(),
+                                                        fontSize = 9.sp,
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                        color = MaterialTheme.colorScheme.onPrimary,
+                                                        fontWeight = FontWeight.Bold,
+                                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                                                    )
+                                                }
                                             }
                                         }
                                     }
                                 }
                             },
-                            label = { Text("Preordini") },
+                            label = { Text("Preordini", maxLines = 1, softWrap = false) },
                         )
                         NavigationBarItem(
                             selected = isFavorites,
                             onClick = { selectedTab = ROUTE_FAVORITES },
+                            colors = navItemColors,
                             icon = {
                                 AnimatedNavTabIcon(selected = isFavorites) {
                                     Icon(Icons.Filled.Favorite, contentDescription = null)
                                 }
                             },
-                            label = { Text("Preferiti") },
+                            label = { Text("Preferiti", maxLines = 1, softWrap = false) },
                         )
                         NavigationBarItem(
                             selected = isMyCollection,
                             onClick = { selectedTab = ROUTE_MY_COLLECTION },
+                            colors = navItemColors,
                             icon = {
                                 AnimatedNavTabIcon(selected = isMyCollection) {
                                     Icon(Icons.Filled.Person, contentDescription = null)
                                 }
                             },
-                            label = { Text("Miei") },
+                            label = { Text("Miei", maxLines = 1, softWrap = false) },
                         )
                     }
 
                     val lastDbModifiedTimestamp by container.repository.lastDbModifiedTimestampFlow().collectAsStateWithLifecycle()
-                    Text(
-                        text = "Aggiornato: ${formatTimestamp(lastDbModifiedTimestamp)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
-                        textAlign = TextAlign.Start,
-                    )
+                            .padding(bottom = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            border = BorderStroke(0.75.dp, bgColors.cardBorderSubtle.copy(alpha = 0.7f)),
+                        ) {
+                            Text(
+                                text = "• Aggiornato: ${formatTimestamp(lastDbModifiedTimestamp)} •",
+                                style = MaterialTheme.typography.labelSmall.tabularNumbers().copy(fontSize = 10.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 }
             }
         },

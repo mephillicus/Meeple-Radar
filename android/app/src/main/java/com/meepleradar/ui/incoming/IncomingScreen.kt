@@ -1,6 +1,6 @@
 package com.meepleradar.ui.incoming
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,14 +8,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
@@ -46,7 +44,10 @@ import com.meepleradar.ui.alerts.AlertsViewModel
 import com.meepleradar.ui.components.AlphabetFastScroller
 import com.meepleradar.ui.components.CompactSearchBar
 import com.meepleradar.ui.components.EmptyView
+import com.meepleradar.ui.components.EnglishFilterPill
 import com.meepleradar.ui.components.ErrorView
+import com.meepleradar.ui.components.HeaderActionCapsule
+import com.meepleradar.ui.components.HeaderCountPill
 import com.meepleradar.ui.components.IgnoredGamesSheet
 import com.meepleradar.ui.components.ListingCard
 import com.meepleradar.ui.components.ListingFilterDrawerOverlay
@@ -61,9 +62,9 @@ import com.meepleradar.ui.components.SettingsOrAlertsIconButton
 import com.meepleradar.ui.components.SyncProgressCard
 import com.meepleradar.ui.components.SyncProgressState
 import com.meepleradar.ui.components.SyncSummaryDialog
-import com.meepleradar.ui.components.EnglishFilterPill
 import com.meepleradar.ui.components.UnseenFilterPill
 import com.meepleradar.ui.components.isAlphabetical
+import com.meepleradar.ui.theme.tabularNumbers
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -129,25 +130,32 @@ fun IncomingScreen(
                             color = MaterialTheme.colorScheme.onBackground,
                             maxLines = 1,
                         )
+                        (state as? IncomingUiState.Content)?.items?.size?.let { total ->
+                            HeaderCountPill(count = total)
+                        }
                         if (newlyAddedCount > 0) {
                             Surface(
                                 shape = CircleShape,
                                 color = MaterialTheme.colorScheme.tertiaryContainer,
+                                border = BorderStroke(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f),
+                                ),
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
                                     Icon(
                                         imageVector = MeepleVector,
                                         contentDescription = null,
-                                        modifier = Modifier.size(14.dp),
+                                        modifier = Modifier.size(13.dp),
                                         tint = MaterialTheme.colorScheme.onTertiaryContainer,
                                     )
                                     Text(
                                         text = "+$newlyAddedCount",
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.labelSmall.tabularNumbers(),
                                         color = MaterialTheme.colorScheme.onTertiaryContainer,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
@@ -179,17 +187,7 @@ fun IncomingScreen(
                             onClick = { showMarkAllSeenDialog = true },
                         )
 
-                        Row(
-                            modifier = Modifier
-                                .height(34.dp)
-                                .background(
-                                    if (hasActiveFilters) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                                    RoundedCornerShape(10.dp),
-                                )
-                                .padding(horizontal = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
+                        HeaderActionCapsule(highlighted = hasActiveFilters) {
                             IconButton(
                                 onClick = { vm.refresh(showLoadingState = state !is IncomingUiState.Content) },
                                 enabled = !isRefreshing,

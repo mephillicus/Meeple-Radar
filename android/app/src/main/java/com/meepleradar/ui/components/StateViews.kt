@@ -2,11 +2,13 @@ package com.meepleradar.ui.components
 
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
@@ -15,6 +17,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -26,6 +30,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -51,7 +56,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -62,10 +66,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -91,6 +98,8 @@ import com.meepleradar.ui.theme.BggGoldText
 import com.meepleradar.ui.theme.MeepleRadarTheme
 import com.meepleradar.ui.theme.Violet40
 import com.meepleradar.ui.theme.VioletContainerDark
+import com.meepleradar.ui.theme.boardGameColors
+import com.meepleradar.ui.theme.tabularNumbers
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -232,78 +241,112 @@ fun CompactSearchBar(
     onQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var isFocused by remember { mutableStateOf(false) }
+    val bgColors = MaterialTheme.boardGameColors
+    val isActive = isFocused || query.isNotEmpty()
+    val borderColor by animateColorAsState(
+        targetValue = if (isFocused) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.78f)
+        } else if (query.isNotEmpty()) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+        } else {
+            bgColors.cardBorderSubtle
+        },
+        animationSpec = tween(durationMillis = 180),
+        label = "SearchBarBorder",
+    )
+    val containerColor by animateColorAsState(
+        targetValue = if (isFocused) bgColors.cardGradientTop else MaterialTheme.colorScheme.surface,
+        animationSpec = tween(durationMillis = 180),
+        label = "SearchBarContainer",
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (isActive) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = tween(durationMillis = 180),
+        label = "SearchIconTint",
+    )
+    val elevation by animateDpAsState(
+        targetValue = if (isFocused) 4.dp else 1.dp,
+        animationSpec = tween(durationMillis = 180),
+        label = "SearchBarElevation",
+    )
+
     Surface(
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
-        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(13.dp),
+        border = BorderStroke(if (isFocused) 1.5.dp else 1.dp, borderColor),
+        color = containerColor,
+        shadowElevation = elevation,
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .padding(bottom = 8.dp)
-            .height(36.dp),
+            .height(40.dp),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            Icon(
+                imageVector = Icons.Filled.Search,
+                contentDescription = "Cerca",
+                modifier = Modifier.size(16.dp),
+                tint = iconTint,
+            )
+
             BasicTextField(
                 value = query,
                 onValueChange = onQueryChange,
                 singleLine = true,
-                textStyle = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurface),
-                modifier = Modifier.weight(1f),
+                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                ),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                modifier = Modifier
+                    .weight(1f)
+                    .onFocusChanged { isFocused = it.isFocused },
                 decorationBox = { innerTextField ->
                     if (query.isEmpty()) {
                         Text(
                             text = placeholder,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     innerTextField()
                 },
             )
 
-            Box(
-                modifier = Modifier.size(20.dp),
-                contentAlignment = Alignment.Center,
+            AnimatedVisibility(
+                visible = query.isNotEmpty(),
+                enter = fadeIn(tween(150)) + scaleIn(tween(150), initialScale = 0.75f),
+                exit = fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.75f),
             ) {
-                Crossfade(
-                    targetState = query.isNotEmpty(),
-                    animationSpec = tween(durationMillis = 180),
-                    label = "searchAction",
-                ) { showClear ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .then(
-                                if (showClear) {
-                                    Modifier.clickable(
-                                        onClickLabel = "Cancella",
-                                        role = Role.Button,
-                                    ) { onQueryChange("") }
-                                } else {
-                                    Modifier
-                                },
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (showClear) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = "Cancella",
-                                modifier = Modifier.size(14.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Filled.Search,
-                                contentDescription = "Cerca",
-                                modifier = Modifier.size(15.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .clickable(
+                            onClickLabel = "Cancella",
+                            role = Role.Button,
+                        ) { onQueryChange("") },
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Cancella",
+                            modifier = Modifier.size(13.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
@@ -683,16 +726,19 @@ fun EmptyView(message: String, modifier: Modifier = Modifier) {
     }
 }
 
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun ScreenHeader(
     title: String,
     onRefresh: () -> Unit,
     subtitle: String = "MEEPLE RADAR",
     timestampText: String? = null,
+    countBadge: Int? = null,
     titleContent: @Composable (() -> Unit)? = null,
     trailingContent: @Composable (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val bgColors = MaterialTheme.boardGameColors
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -701,30 +747,46 @@ fun ScreenHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 8.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold,
+                text = "✦ $subtitle",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.sp,
+                    letterSpacing = 1.4.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                ),
+                color = bgColors.goldAccent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             if (titleContent != null) {
                 titleContent()
             } else {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (countBadge != null) {
+                        HeaderCountPill(count = countBadge)
+                    }
+                }
             }
             if (timestampText != null) {
                 Text(
                     text = timestampText,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.tabularNumbers(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -740,32 +802,118 @@ fun ScreenHeader(
 }
 
 @Composable
+fun HeaderCountPill(
+    count: Int,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+        border = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+        ),
+    ) {
+        Text(
+            text = count.toString(),
+            style = MaterialTheme.typography.labelSmall.tabularNumbers(),
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+        )
+    }
+}
+
+@Composable
+fun HeaderActionCapsule(
+    modifier: Modifier = Modifier,
+    highlighted: Boolean = false,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val bgColors = MaterialTheme.boardGameColors
+    val containerColor by animateColorAsState(
+        targetValue = if (highlighted) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
+        },
+        animationSpec = tween(durationMillis = 180),
+        label = "HeaderActionCapsuleBg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (highlighted) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+        } else {
+            bgColors.cardBorderSubtle
+        },
+        animationSpec = tween(durationMillis = 180),
+        label = "HeaderActionCapsuleBorder",
+    )
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = modifier.height(34.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            content = content,
+        )
+    }
+}
+
+@Composable
 fun EnglishFilterPill(
     hideEnglish: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val activeBg = MaterialTheme.colorScheme.primary
-    val inactiveBg = MaterialTheme.colorScheme.surfaceVariant
-    val textColor = if (hideEnglish) {
-        MaterialTheme.colorScheme.onPrimary
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    val bgColors = MaterialTheme.boardGameColors
+    val containerColor by animateColorAsState(
+        targetValue = if (hideEnglish) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
+        },
+        animationSpec = tween(durationMillis = 180),
+        label = "EnglishPillBg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (hideEnglish) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            bgColors.cardBorderSubtle
+        },
+        animationSpec = tween(durationMillis = 180),
+        label = "EnglishPillBorder",
+    )
+    val textColor by animateColorAsState(
+        targetValue = if (hideEnglish) {
+            MaterialTheme.colorScheme.onPrimary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = tween(durationMillis = 180),
+        label = "EnglishPillText",
+    )
 
     Surface(
         shape = CircleShape,
-        color = if (hideEnglish) activeBg else inactiveBg,
-        border = BorderStroke(
-            1.dp,
-            if (hideEnglish) activeBg else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
-        ),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor),
         modifier = modifier
             .height(34.dp)
+            .clip(CircleShape)
             .clickable(onClick = onToggle),
     ) {
         Box(
-            modifier = Modifier.padding(horizontal = 8.dp),
+            modifier = Modifier.padding(horizontal = 9.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -789,32 +937,57 @@ fun UnseenFilterPill(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val activeBg = MaterialTheme.colorScheme.primary
-    val inactiveBg = MaterialTheme.colorScheme.surfaceVariant
-    val dotColor = when {
-        hideSeen -> MaterialTheme.colorScheme.onPrimary
-        unseenCount > 0 -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-    }
-    val textColor = when {
-        hideSeen -> MaterialTheme.colorScheme.onPrimary
-        unseenCount > 0 -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    val bgColors = MaterialTheme.boardGameColors
+    val containerColor by animateColorAsState(
+        targetValue = if (hideSeen) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
+        },
+        animationSpec = tween(durationMillis = 180),
+        label = "UnseenPillBg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (hideSeen) {
+            MaterialTheme.colorScheme.primary
+        } else if (unseenCount > 0) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+        } else {
+            bgColors.cardBorderSubtle
+        },
+        animationSpec = tween(durationMillis = 180),
+        label = "UnseenPillBorder",
+    )
+    val dotColor by animateColorAsState(
+        targetValue = when {
+            hideSeen -> MaterialTheme.colorScheme.onPrimary
+            unseenCount > 0 -> MaterialTheme.colorScheme.primary
+            else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+        },
+        animationSpec = tween(durationMillis = 180),
+        label = "UnseenPillDot",
+    )
+    val textColor by animateColorAsState(
+        targetValue = when {
+            hideSeen -> MaterialTheme.colorScheme.onPrimary
+            unseenCount > 0 -> MaterialTheme.colorScheme.primary
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = tween(durationMillis = 180),
+        label = "UnseenPillText",
+    )
 
     Surface(
         shape = CircleShape,
-        color = if (hideSeen) activeBg else inactiveBg,
-        border = BorderStroke(
-            1.dp,
-            if (hideSeen) activeBg else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
-        ),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor),
         modifier = modifier
             .height(34.dp)
+            .clip(CircleShape)
             .clickable(onClick = onToggle),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp),
+            modifier = Modifier.padding(horizontal = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
@@ -825,7 +998,7 @@ fun UnseenFilterPill(
             ) {}
             Text(
                 text = unseenCount.toString(),
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.tabularNumbers(),
                 fontWeight = FontWeight.Bold,
                 fontSize = 11.sp,
                 maxLines = 1,
@@ -842,12 +1015,14 @@ fun MarkAllSeenButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val bgColors = MaterialTheme.boardGameColors
     Surface(
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+        border = BorderStroke(1.dp, bgColors.cardBorderSubtle),
         modifier = modifier
             .size(34.dp)
+            .clip(CircleShape)
             .clickable(onClick = onClick),
     ) {
         Box(contentAlignment = Alignment.Center) {

@@ -1,7 +1,8 @@
 package com.meepleradar.ui.preorders
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
@@ -37,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,7 +49,9 @@ import com.meepleradar.ui.alerts.AlertsViewModel
 import com.meepleradar.ui.components.AlphabetFastScroller
 import com.meepleradar.ui.components.CompactSearchBar
 import com.meepleradar.ui.components.EmptyView
+import com.meepleradar.ui.components.EnglishFilterPill
 import com.meepleradar.ui.components.ErrorView
+import com.meepleradar.ui.components.HeaderActionCapsule
 import com.meepleradar.ui.components.ListingCard
 import com.meepleradar.ui.components.ListingFilterDrawerOverlay
 import com.meepleradar.ui.components.ListingSortOption
@@ -61,9 +64,10 @@ import com.meepleradar.ui.components.SettingsOrAlertsIconButton
 import com.meepleradar.ui.components.SyncProgressCard
 import com.meepleradar.ui.components.SyncProgressState
 import com.meepleradar.ui.components.SyncSummaryDialog
-import com.meepleradar.ui.components.EnglishFilterPill
 import com.meepleradar.ui.components.UnseenFilterPill
 import com.meepleradar.ui.components.isAlphabetical
+import com.meepleradar.ui.theme.boardGameColors
+import com.meepleradar.ui.theme.tabularNumbers
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -115,30 +119,48 @@ fun PreordersScreen(
             ScreenHeader(
                 title = "Preordini",
                 onRefresh = { vm.refresh(showLoadingState = state !is PreordersUiState.Content) },
+                countBadge = (state as? PreordersUiState.Content)?.items?.size,
                 trailingContent = {
+                    val bgColors = MaterialTheme.boardGameColors
+                    val newBg by animateColorAsState(
+                        targetValue = if (showOnlyNewlyAdded) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
+                        },
+                        animationSpec = tween(180),
+                        label = "PreordersNewPillBg",
+                    )
+                    val newBorder by animateColorAsState(
+                        targetValue = if (showOnlyNewlyAdded) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            bgColors.cardBorderSubtle
+                        },
+                        animationSpec = tween(180),
+                        label = "PreordersNewPillBorder",
+                    )
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = if (showOnlyNewlyAdded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                            border = BorderStroke(
-                                1.dp,
-                                if (showOnlyNewlyAdded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
-                            ),
+                            color = newBg,
+                            border = BorderStroke(1.dp, newBorder),
                             modifier = Modifier
                                 .height(34.dp)
+                                .clip(CircleShape)
                                 .clickable { vm.toggleNewlyAddedFilter() },
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 8.dp),
+                                modifier = Modifier.padding(horizontal = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Text(
                                     text = if (newlyAddedCount > 0) "✨ +$newlyAddedCount" else "✨ 0",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelSmall.tabularNumbers(),
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 11.sp,
                                     maxLines = 1,
@@ -164,17 +186,7 @@ fun PreordersScreen(
                             onClick = { showMarkAllSeenDialog = true },
                         )
 
-                        Row(
-                            modifier = Modifier
-                                .height(34.dp)
-                                .background(
-                                    if (hasActiveFilters) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                                    RoundedCornerShape(10.dp),
-                                )
-                                .padding(horizontal = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
+                        HeaderActionCapsule(highlighted = hasActiveFilters) {
                             IconButton(
                                 onClick = { vm.refresh(showLoadingState = state !is PreordersUiState.Content) },
                                 enabled = !isRefreshing,

@@ -2,22 +2,22 @@
   "project": "MeepleRadar UI Refresh",
   "planDocument": "docs/ui-refresh/PLAN.md",
   "logDocument": "docs/ui-refresh/LOG.md",
-  "currentPhase": "PHASE_1",
+  "currentPhase": "PHASE_2",
   "awaitingUserConfirmation": true,
-  "lastUpdated": "2026-12-05T16:48:00+01:00",
-  "lastCommit": "pending-phase-0-commit",
+  "lastUpdated": "2026-12-05T17:03:15+01:00",
+  "lastCommit": "pending-phase-1-commit",
   "phases": {
     "PHASE_0": {
       "title": "Fondamenta Design System Boardgame",
       "status": "DONE",
       "completedAt": "2026-12-05T16:48:00+01:00",
-      "commit": "pending-phase-0-commit"
+      "commit": "19b48bf"
     },
     "PHASE_1": {
       "title": "Shell, Header, Barra di Ricerca, Sync Card & Bottom Dock",
-      "status": "PENDING",
-      "completedAt": null,
-      "commit": null
+      "status": "DONE",
+      "completedAt": "2026-12-05T17:03:15+01:00",
+      "commit": "pending-phase-1-commit"
     },
     "PHASE_2": {
       "title": "Card Giochi, Copertine & Fluidità Liste",
