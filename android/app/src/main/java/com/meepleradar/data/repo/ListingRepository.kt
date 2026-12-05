@@ -1158,6 +1158,20 @@ class DefaultListingRepository(
                 ?: listing.gameId?.let { gamesById[it]?.name }?.trim()?.takeIf(String::isNotEmpty)
                 ?: "Offerta #${listing.id}"
 
+        fun resolveGame(listing: Listing): Game? {
+            val product = listing.productId?.let { productsById[it] }
+            val resolvedGameId = listing.gameId ?: product?.gameId
+            return resolvedGameId?.let { gamesById[it] }
+        }
+
+        fun resolveImageUrl(listing: Listing): String? {
+            val product = listing.productId?.let { productsById[it] }
+            val game = resolveGame(listing)
+            return game?.imageUrl?.takeIf(String::isNotBlank)
+                ?: product?.imageUrl?.takeIf(String::isNotBlank)
+                ?: listing.imageUrl?.takeIf(String::isNotBlank)
+        }
+
         val addedBySource = addedListings
             .groupBy { it.sourceId }
             .map { (sourceId, listingsForSource) ->
@@ -1184,6 +1198,8 @@ class DefaultListingRepository(
                         sourceName = resolveSourceName(listing.sourceId),
                         changeSummary = describeAddedListing(listing, today),
                         changeKind = SyncChangeKind.ADDED,
+                        imageUrl = resolveImageUrl(listing),
+                        bggId = resolveGame(listing)?.bggId,
                     )
                 }
                 .sortedWith(
@@ -1206,6 +1222,8 @@ class DefaultListingRepository(
                         sourceName = resolveSourceName(listing.sourceId),
                         changeSummary = summary,
                         changeKind = kind,
+                        imageUrl = resolveImageUrl(listing),
+                        bggId = resolveGame(listing)?.bggId,
                     )
                 }
                 .sortedWith(

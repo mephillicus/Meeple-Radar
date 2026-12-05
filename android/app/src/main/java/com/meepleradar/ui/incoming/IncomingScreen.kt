@@ -354,6 +354,7 @@ fun IncomingScreen(
             report = report,
             onDismiss = vm::dismissSyncSummary,
             onOpenItem = onOpenAlertItem,
+            imageLookup = imageLookup,
         )
     }
 }

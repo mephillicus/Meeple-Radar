@@ -973,7 +973,12 @@ class DefaultListingRepositoryTest {
         val cache = FakeLocalCacheStore(
             CachedDatabase(
                 listings = listOf(existingListing),
-                games = listOf(game(10, "Catan")),
+                games = listOf(
+                    game(10, "Catan").copy(
+                        bggId = 13,
+                        imageUrl = "https://example.com/catan.jpg",
+                    ),
+                ),
                 sources = sources,
                 lastIncrementalSyncAt = "2026-04-19T00:00:00Z",
                 lastFullSyncAt = baseTimeMs,
@@ -1011,6 +1016,8 @@ class DefaultListingRepositoryTest {
         assertEquals("DungeonDice", updatedCatan?.sourceName)
         assertEquals(com.meepleradar.data.model.SyncChangeKind.PRICE_DROP, updatedCatan?.changeKind)
         assertEquals("35,00 € → 29,90 €", updatedCatan?.changeSummary)
+        assertEquals("https://example.com/catan.jpg", updatedCatan?.imageUrl)
+        assertEquals(13, updatedCatan?.bggId)
         // Lettura one-shot: la seconda chiamata restituisce null
         assertEquals(null, repository.consumeLastSyncReport())
     }

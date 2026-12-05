@@ -182,6 +182,8 @@ data class SyncChangedOffer(
     val sourceName: String,
     val changeSummary: String,
     val changeKind: SyncChangeKind,
+    val imageUrl: String? = null,
+    val bggId: Int? = null,
 )
 
 data class SyncReport(

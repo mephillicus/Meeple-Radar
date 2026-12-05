@@ -2,26 +2,32 @@ package com.meepleradar.ui.components
 
 import android.content.res.Configuration
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -38,17 +44,33 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import coil3.compose.AsyncImage
 import com.meepleradar.data.model.SourceAdditionCount
 import com.meepleradar.data.model.SyncChangeKind
 import com.meepleradar.data.model.SyncChangedOffer
 import com.meepleradar.data.model.SyncMode
 import com.meepleradar.data.model.SyncReport
+import com.meepleradar.data.remote.BoardGameImageLookup
+import com.meepleradar.ui.theme.BggGoldBackground
+import com.meepleradar.ui.theme.BggGoldDarkBackground
+import com.meepleradar.ui.theme.BggGoldDarkText
+import com.meepleradar.ui.theme.BggGoldText
 import com.meepleradar.ui.theme.MeepleRadarTheme
+import com.meepleradar.ui.theme.Violet40
+import com.meepleradar.ui.theme.Violet80
+import com.meepleradar.ui.theme.VioletContainerDark
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -92,7 +114,9 @@ fun SyncProgressCard(
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
                 )
                 Surface(
                     shape = CircleShape,
@@ -125,162 +149,308 @@ fun SyncSummaryDialog(
     report: SyncReport,
     onDismiss: () -> Unit,
     onOpenItem: ((String) -> Unit)? = null,
+    imageLookup: BoardGameImageLookup? = null,
 ) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        SyncSummaryCardContent(
+            report = report,
+            onDismiss = onDismiss,
+            onOpenItem = onOpenItem,
+            imageLookup = imageLookup,
+            modifier = Modifier
+                .fillMaxWidth(0.93f)
+                .widthIn(max = 460.dp),
+        )
+    }
+}
+
+@Composable
+private fun SyncSummaryCardContent(
+    report: SyncReport,
+    onDismiss: () -> Unit,
+    onOpenItem: ((String) -> Unit)?,
+    imageLookup: BoardGameImageLookup?,
+    modifier: Modifier = Modifier,
+) {
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val isOffline = report.syncMode == SyncMode.OFFLINE_FALLBACK
     val isInitial = report.syncMode == SyncMode.INITIAL
     val hasAdditions = report.totalAdded > 0
     val hasUpdates = report.updatedCount > 0 || report.updatedItems.isNotEmpty()
     val effectiveUpdatedCount = maxOf(report.updatedCount, report.updatedItems.size)
+    val hasAnyChanges = hasAdditions || hasUpdates
 
     var selectedTab by remember(report) { mutableIntStateOf(0) }
 
+    val goldAccent = if (isDark) BggGoldDarkText else BggGoldText
+    val goldBg = if (isDark) BggGoldDarkBackground else BggGoldBackground
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val errorColor = MaterialTheme.colorScheme.error
+
+    val frameBorderBrush = if (isOffline) {
+        Brush.linearGradient(
+            listOf(
+                errorColor.copy(alpha = 0.75f),
+                errorColor.copy(alpha = 0.35f),
+                errorColor.copy(alpha = 0.75f),
+            ),
+        )
+    } else {
+        Brush.linearGradient(
+            listOf(
+                goldAccent.copy(alpha = if (isDark) 0.85f else 0.75f),
+                primaryColor.copy(alpha = if (isDark) 0.9f else 0.7f),
+                goldAccent.copy(alpha = if (isDark) 0.75f else 0.65f),
+            ),
+        )
+    }
+
+    val topGlowColor = if (isOffline) {
+        errorColor.copy(alpha = if (isDark) 0.22f else 0.12f)
+    } else {
+        primaryColor.copy(alpha = if (isDark) 0.22f else 0.11f)
+    }
+
     val titleText = when {
-        isOffline -> "Connessione a Supabase non riuscita"
+        isOffline -> "Connessione non riuscita"
         isInitial -> "Catalogo sincronizzato"
-        hasAdditions -> "Aggiornamento completato"
+        hasAdditions -> "Radar aggiornato"
         hasUpdates -> "Offerte aggiornate"
-        else -> "Database già aggiornato"
+        else -> "Tutto aggiornato"
     }
 
     val subtitleText = when (report.syncMode) {
-        SyncMode.OFFLINE_FALLBACK -> null
+        SyncMode.OFFLINE_FALLBACK -> "Modalità offline attiva"
         SyncMode.INCREMENTAL -> formatSubtitle("Sync incrementale", report.timestampMs)
         SyncMode.FULL -> formatSubtitle("Sync completo", report.timestampMs)
         SyncMode.INITIAL -> formatSubtitle("Prima sincronizzazione", report.timestampMs)
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
+    val ctaLabel = when {
+        isOffline || !hasAnyChanges -> "Chiudi"
+        else -> "Torna al catalogo"
+    }
+
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        // Corpo principale della carta da gioco (inizia sotto metà gettone)
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 30.dp),
+            shape = RoundedCornerShape(26.dp),
+            color = MaterialTheme.colorScheme.surface,
+            shadowElevation = 16.dp,
+            border = BorderStroke(1.5.dp, frameBorderBrush),
+        ) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                // Bagliore morbido in cima per dare profondità da carta da tavolo
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(128.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    topGlowColor,
+                                    Color.Transparent,
+                                ),
+                            ),
+                        ),
+                )
+
+                // Pulsante chiusura discreto in alto a destra
                 Surface(
                     shape = CircleShape,
-                    color = if (isOffline) {
-                        MaterialTheme.colorScheme.errorContainer
-                    } else {
-                        MaterialTheme.colorScheme.primaryContainer
-                    },
-                    modifier = Modifier.size(38.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f),
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                    ),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 12.dp, end = 12.dp)
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onDismiss),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = if (isOffline) Icons.Filled.Warning else Icons.Filled.CheckCircle,
-                            contentDescription = null,
-                            tint = if (isOffline) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.primary
-                            },
-                            modifier = Modifier.size(20.dp),
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Chiudi",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp),
                         )
                     }
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = titleText,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    if (subtitleText != null) {
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 620.dp),
+                ) {
+                    // Header fisso della carta
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 20.dp, top = 40.dp, bottom = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = titleText,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = (-0.3).sp,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center,
+                        )
                         Text(
                             text = subtitleText,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
                         )
-                    }
-                }
-            }
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                when {
-                    isOffline -> {
-                        Text(
-                            text = "Impossibile scaricare gli aggiornamenti da Supabase. Sono stati mantenuti i dati locali salvati sul dispositivo.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        GameCardOrnamentDivider(
+                            accentColor = if (isOffline) errorColor else goldAccent,
                         )
+
+                        if (!isOffline && hasAnyChanges) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            SyncTokenSummaryRow(
+                                totalAdded = report.totalAdded,
+                                updatedCount = effectiveUpdatedCount,
+                                sourceCount = report.addedBySource.size,
+                                isInitial = isInitial,
+                                goldAccent = goldAccent,
+                                goldBg = goldBg,
+                            )
+                        }
                     }
 
-                    hasAdditions -> {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = if (isInitial) {
-                                        if (report.totalAdded == 1) {
-                                            "1 offerta caricata"
-                                        } else {
-                                            "${report.totalAdded} offerte caricate"
-                                        }
-                                    } else {
-                                        if (report.totalAdded == 1) {
-                                            "+1 nuova aggiunta"
-                                        } else {
-                                            "+${report.totalAdded} nuove aggiunte"
-                                        }
-                                    },
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                )
-                                if (effectiveUpdatedCount > 0) {
+                    // Corpo scorrevole (solo la lista/dettagli scorrono; header e CTA restano ancorati)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        when {
+                            isOffline -> {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        errorColor.copy(alpha = 0.35f),
+                                    ),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
                                     Text(
-                                        text = formatUpdatedCountLabel(effectiveUpdatedCount),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                                        text = "Impossibile scaricare gli aggiornamenti da Supabase. Sono stati mantenuti i dati locali salvati sul dispositivo.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(16.dp),
                                     )
                                 }
                             }
-                        }
 
-                        if (report.addedBySource.isNotEmpty()) {
-                            SourceAdditionsSection(
-                                title = if (isInitial) "OFFERTE PER FONTE" else "AGGIUNTE PER FONTE",
-                                addedBySource = report.addedBySource,
-                                isInitial = isInitial,
-                            )
-                        }
-
-                        if (!isInitial) {
-                            val hasAddedDetail = report.addedItems.isNotEmpty()
-                            val hasUpdatedDetail = report.updatedItems.isNotEmpty()
-                            when {
-                                hasAddedDetail && hasUpdatedDetail -> {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        SyncTabPill(
-                                            label = "Nuove (${report.addedItems.size})",
-                                            selected = selectedTab == 0,
-                                            onClick = { selectedTab = 0 },
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        SyncTabPill(
-                                            label = "Aggiornate (${report.updatedItems.size})",
-                                            selected = selectedTab == 1,
-                                            onClick = { selectedTab = 1 },
-                                            modifier = Modifier.weight(1f),
+                            hasAdditions -> {
+                                if (isInitial) {
+                                    if (report.addedBySource.isNotEmpty()) {
+                                        InitialSourcesSection(
+                                            addedBySource = report.addedBySource,
                                         )
                                     }
+                                } else {
+                                    if (report.addedBySource.isNotEmpty()) {
+                                        SourceChipsStrip(
+                                            addedBySource = report.addedBySource,
+                                            goldAccent = goldAccent,
+                                            goldBg = goldBg,
+                                        )
+                                    }
+
+                                    val hasAddedDetail = report.addedItems.isNotEmpty()
+                                    val hasUpdatedDetail = report.updatedItems.isNotEmpty()
+                                    when {
+                                        hasAddedDetail && hasUpdatedDetail -> {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                SyncTabPill(
+                                                    label = "Nuovi (${report.addedItems.size})",
+                                                    selected = selectedTab == 0,
+                                                    onClick = { selectedTab = 0 },
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                                SyncTabPill(
+                                                    label = "Aggiornati (${report.updatedItems.size})",
+                                                    selected = selectedTab == 1,
+                                                    onClick = { selectedTab = 1 },
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                            }
+                                            SyncChangedOffersList(
+                                                items = if (selectedTab == 0) report.addedItems else report.updatedItems,
+                                                imageLookup = imageLookup,
+                                                onItemClick = onOpenItem?.let { open ->
+                                                    { itemKey ->
+                                                        onDismiss()
+                                                        open(itemKey)
+                                                    }
+                                                },
+                                            )
+                                        }
+                                        hasAddedDetail -> {
+                                            SectionHeading("GIOCHI AGGIUNTI (${report.addedItems.size})")
+                                            SyncChangedOffersList(
+                                                items = report.addedItems,
+                                                imageLookup = imageLookup,
+                                                onItemClick = onOpenItem?.let { open ->
+                                                    { itemKey ->
+                                                        onDismiss()
+                                                        open(itemKey)
+                                                    }
+                                                },
+                                            )
+                                        }
+                                        hasUpdatedDetail -> {
+                                            SectionHeading("OFFERTE AGGIORNATE (${report.updatedItems.size})")
+                                            SyncChangedOffersList(
+                                                items = report.updatedItems,
+                                                imageLookup = imageLookup,
+                                                onItemClick = onOpenItem?.let { open ->
+                                                    { itemKey ->
+                                                        onDismiss()
+                                                        open(itemKey)
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            hasUpdates -> {
+                                if (report.updatedItems.isNotEmpty()) {
+                                    SectionHeading("COSA È CAMBIATO (${report.updatedItems.size})")
                                     SyncChangedOffersList(
-                                        items = if (selectedTab == 0) report.addedItems else report.updatedItems,
+                                        items = report.updatedItems,
+                                        imageLookup = imageLookup,
                                         onItemClick = onOpenItem?.let { open ->
                                             { itemKey ->
                                                 onDismiss()
@@ -288,128 +458,322 @@ fun SyncSummaryDialog(
                                             }
                                         },
                                     )
-                                }
-                                hasAddedDetail -> {
-                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                } else {
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
                                         Text(
-                                            text = "GIOCHI AGGIUNTI (${report.addedItems.size})",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary,
-                                        )
-                                        SyncChangedOffersList(
-                                            items = report.addedItems,
-                                            onItemClick = onOpenItem?.let { open ->
-                                                { itemKey ->
-                                                    onDismiss()
-                                                    open(itemKey)
-                                                }
-                                            },
+                                            text = formatUpdatedCountLabel(effectiveUpdatedCount),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier.padding(14.dp),
                                         )
                                     }
                                 }
-                                hasUpdatedDetail -> {
-                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text(
-                                            text = "OFFERTE AGGIORNATE (${report.updatedItems.size})",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary,
-                                        )
-                                        SyncChangedOffersList(
-                                            items = report.updatedItems,
-                                            onItemClick = onOpenItem?.let { open ->
-                                                { itemKey ->
-                                                    onDismiss()
-                                                    open(itemKey)
-                                                }
-                                            },
-                                        )
-                                    }
+                            }
+
+                            else -> {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                                    ),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        text = "Nessuna nuova offerta o variazione su Supabase rispetto all'ultimo controllo.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
+                                    )
                                 }
                             }
                         }
                     }
 
-                    hasUpdates -> {
-                        Text(
-                            text = if (effectiveUpdatedCount == 1) {
-                                "Nessuna nuova aggiunta, ma 1 offerta esistente è stata aggiornata."
-                            } else {
-                                "Nessuna nuova aggiunta, ma $effectiveUpdatedCount offerte esistenti sono state aggiornate."
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        if (report.updatedItems.isNotEmpty()) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
-                                    text = "OFFERTE AGGIORNATE (${report.updatedItems.size})",
-                                    style = MaterialTheme.typography.labelSmall,
+                    // Bottone CTA in stile scheda gioco, ancorato in basso
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 16.dp),
+                    ) {
+                        Button(
+                            onClick = onDismiss,
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (isOffline) errorColor else primaryColor,
+                                contentColor = if (isOffline) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp),
+                        ) {
+                            Text(
+                                text = ctaLabel,
+                                style = MaterialTheme.typography.labelLarge.copy(
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                                SyncChangedOffersList(
-                                    items = report.updatedItems,
-                                    onItemClick = onOpenItem?.let { open ->
-                                        { itemKey ->
-                                            onDismiss()
-                                            open(itemKey)
-                                        }
-                                    },
-                                )
-                            }
-                        } else {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    text = formatUpdatedCountLabel(effectiveUpdatedCount),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                )
-                            }
+                                    letterSpacing = 0.4.sp,
+                                ),
+                            )
                         }
-                    }
-
-                    else -> {
-                        Text(
-                            text = "Nessuna nuova voce o modifica su Supabase rispetto all'ultimo controllo.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
             }
-        },
-        confirmButton = {
-            Button(onClick = onDismiss) {
-                Text("Chiudi")
+        }
+
+        // Gettone Meeple in rilievo appoggiato sul bordo superiore della carta
+        SyncMeepleMedallion(
+            isOffline = isOffline,
+            borderColor = if (isOffline) errorColor else goldAccent,
+        )
+    }
+}
+
+@Composable
+private fun SyncMeepleMedallion(
+    isOffline: Boolean,
+    borderColor: Color,
+) {
+    val badgeBrush = if (isOffline) {
+        Brush.verticalGradient(
+            listOf(
+                MaterialTheme.colorScheme.error,
+                MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
+            ),
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                Violet40,
+                VioletContainerDark,
+            ),
+        )
+    }
+
+    Surface(
+        shape = CircleShape,
+        shadowElevation = 10.dp,
+        border = BorderStroke(2.5.dp, borderColor),
+        color = Color.Transparent,
+        modifier = Modifier.size(60.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(badgeBrush),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = if (isOffline) Icons.Filled.Warning else MeepleVector,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(30.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun GameCardOrnamentDivider(accentColor: Color) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(1.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            Color.Transparent,
+                            accentColor.copy(alpha = 0.65f),
+                        ),
+                    ),
+                ),
+        )
+        Text(
+            text = "✦",
+            color = accentColor,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(1.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            accentColor.copy(alpha = 0.65f),
+                            Color.Transparent,
+                        ),
+                    ),
+                ),
+        )
+    }
+}
+
+@Composable
+private fun SyncTokenSummaryRow(
+    totalAdded: Int,
+    updatedCount: Int,
+    sourceCount: Int,
+    isInitial: Boolean,
+    goldAccent: Color,
+    goldBg: Color,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (totalAdded > 0) {
+            val label = when {
+                isInitial && totalAdded == 1 -> "1 Offerta"
+                isInitial -> "$totalAdded Offerte"
+                totalAdded == 1 -> "+1 Nuovo"
+                else -> "+$totalAdded Nuovi"
             }
-        },
+            GameTokenPill(
+                text = label,
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+            )
+        }
+        if (updatedCount > 0) {
+            val label = if (updatedCount == 1) "1 Aggiornata" else "$updatedCount Aggiornate"
+            GameTokenPill(
+                text = label,
+                containerColor = goldBg,
+                contentColor = goldAccent,
+                borderColor = goldAccent.copy(alpha = 0.45f),
+            )
+        }
+        if (sourceCount > 0) {
+            val label = if (sourceCount == 1) "1 Fonte" else "$sourceCount Fonti"
+            GameTokenPill(
+                text = label,
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                borderColor = MaterialTheme.colorScheme.outlineVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun GameTokenPill(
+    text: String,
+    containerColor: Color,
+    contentColor: Color,
+    borderColor: Color,
+) {
+    Surface(
+        shape = CircleShape,
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = contentColor,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+        )
+    }
+}
+
+@Composable
+private fun SourceChipsStrip(
+    addedBySource: List<SourceAdditionCount>,
+    goldAccent: Color,
+    goldBg: Color,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        SectionHeading("AGGIUNTE PER FONTE")
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            addedBySource.forEach { entry ->
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                    border = BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f),
+                    ),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = entry.sourceName,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = goldBg,
+                        ) {
+                            Text(
+                                text = "+${entry.addedCount}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = goldAccent,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionHeading(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall.copy(
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.7.sp,
+        ),
+        color = MaterialTheme.colorScheme.primary,
     )
 }
 
 @Composable
-private fun SourceAdditionsSection(
-    title: String,
+private fun InitialSourcesSection(
     addedBySource: List<SourceAdditionCount>,
-    isInitial: Boolean,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
-        )
+        SectionHeading("OFFERTE PER FONTE")
         Surface(
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(14.dp),
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -417,13 +781,14 @@ private fun SourceAdditionsSection(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             text = entry.sourceName,
                             style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -436,7 +801,7 @@ private fun SourceAdditionsSection(
                             color = MaterialTheme.colorScheme.primaryContainer,
                         ) {
                             Text(
-                                text = if (isInitial) "${entry.addedCount}" else "+${entry.addedCount}",
+                                text = "${entry.addedCount}",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -463,7 +828,7 @@ private fun SyncTabPill(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(12.dp),
         color = if (selected) {
             MaterialTheme.colorScheme.primary
         } else {
@@ -478,10 +843,11 @@ private fun SyncTabPill(
             },
         ),
         modifier = modifier
-            .height(34.dp)
+            .height(36.dp)
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick),
     ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
@@ -501,95 +867,186 @@ private fun SyncTabPill(
 @Composable
 private fun SyncChangedOffersList(
     items: List<SyncChangedOffer>,
+    imageLookup: BoardGameImageLookup?,
     onItemClick: ((String) -> Unit)?,
 ) {
     val visibleItems = items.take(MAX_VISIBLE_SYNC_CHANGES)
     val hiddenCount = (items.size - visibleItems.size).coerceAtLeast(0)
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                visibleItems.forEachIndexed { index, entry ->
-                    val rowModifier = Modifier
-                        .fillMaxWidth()
-                        .then(
-                            if (onItemClick != null) {
-                                Modifier.clickable { onItemClick(entry.itemKey) }
-                            } else {
-                                Modifier
-                            },
-                        )
-                        .padding(horizontal = 12.dp, vertical = 9.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        visibleItems.forEach { entry ->
+            SyncChangedOfferCard(
+                entry = entry,
+                imageLookup = imageLookup,
+                onClick = onItemClick?.let { open -> { open(entry.itemKey) } },
+            )
+        }
 
-                    Row(
-                        modifier = rowModifier,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = if (onItemClick != null) 6.dp else 0.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            Text(
-                                text = entry.title,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = "${entry.sourceName} • ${entry.changeSummary}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = changeKindColor(entry.changeKind),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        if (onItemClick != null) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = "Apri dettaglio",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-
-                    if (index < visibleItems.lastIndex || hiddenCount > 0) {
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                        )
-                    }
-                }
-
-                if (hiddenCount > 0) {
-                    Text(
-                        text = if (hiddenCount == 1) {
-                            "+ 1 altra modifica"
-                        } else {
-                            "+ altre $hiddenCount modifiche"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    )
-                }
+        if (hiddenCount > 0) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = if (hiddenCount == 1) {
+                        "+ 1 altra modifica"
+                    } else {
+                        "+ altre $hiddenCount modifiche"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
             }
         }
 
         if (onItemClick != null) {
             Text(
-                text = "Tocca un gioco per aprire il dettaglio",
+                text = "Tocca una carta per aprire la scheda del gioco",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
             )
+        }
+    }
+}
+
+@Composable
+private fun SyncChangedOfferCard(
+    entry: SyncChangedOffer,
+    imageLookup: BoardGameImageLookup?,
+    onClick: (() -> Unit)?,
+) {
+    val accentColor = changeKindColor(entry.changeKind)
+    val cardShape = RoundedCornerShape(14.dp)
+
+    Surface(
+        shape = cardShape,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        border = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f),
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SyncOfferThumbnail(
+                entry = entry,
+                imageLookup = imageLookup,
+            )
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = entry.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = entry.sourceName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = accentColor.copy(alpha = 0.14f),
+                    border = BorderStroke(0.75.dp, accentColor.copy(alpha = 0.35f)),
+                ) {
+                    Text(
+                        text = entry.changeSummary,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = accentColor,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+            }
+
+            if (onClick != null) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = "Apri scheda gioco",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SyncOfferThumbnail(
+    entry: SyncChangedOffer,
+    imageLookup: BoardGameImageLookup?,
+) {
+    val thumbShape = RoundedCornerShape(10.dp)
+    val thumbModifier = Modifier
+        .size(50.dp)
+        .clip(thumbShape)
+        .border(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f),
+            shape = thumbShape,
+        )
+
+    when {
+        imageLookup != null -> {
+            GameCover(
+                imageUrl = entry.imageUrl,
+                title = entry.title,
+                bggId = entry.bggId,
+                imageLookup = imageLookup,
+                modifier = thumbModifier,
+            )
+        }
+        !entry.imageUrl.isNullOrBlank() -> {
+            AsyncImage(
+                model = entry.imageUrl,
+                contentDescription = entry.title,
+                contentScale = ContentScale.Crop,
+                modifier = thumbModifier.background(MaterialTheme.colorScheme.surfaceVariant),
+            )
+        }
+        else -> {
+            Box(
+                modifier = thumbModifier.background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Violet80.copy(alpha = 0.28f),
+                            Violet40.copy(alpha = 0.32f),
+                        ),
+                    ),
+                ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = MeepleVector,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
         }
     }
 }
@@ -625,92 +1082,111 @@ private fun formatSyncTime(timestampMs: Long): String? {
     }.getOrNull()
 }
 
-@Preview(name = "Sync Summary With Additions — Light", showBackground = true)
+@Preview(name = "Sync Summary Card — Light", showBackground = true, widthDp = 400)
 @Preview(
-    name = "Sync Summary With Additions — Dark",
+    name = "Sync Summary Card — Dark",
     showBackground = true,
+    widthDp = 400,
     uiMode = Configuration.UI_MODE_NIGHT_YES,
 )
 @Composable
 private fun SyncSummaryWithAdditionsPreview() {
     MeepleRadarTheme {
-        SyncSummaryDialog(
-            report = SyncReport(
-                totalAdded = 3,
-                addedBySource = listOf(
-                    SourceAdditionCount("dungeondice", "DungeonDice", 2),
-                    SourceAdditionCount("magicmerchant", "MagicMerchant", 1),
-                ),
-                updatedCount = 2,
-                syncMode = SyncMode.INCREMENTAL,
-                timestampMs = 1_776_672_000_000L,
-                addedItems = listOf(
-                    SyncChangedOffer(
-                        itemKey = "game:10",
-                        title = "Heat: Tunnel Vision",
-                        sourceId = "dungeondice",
-                        sourceName = "DungeonDice",
-                        changeSummary = "34,90 € • In preordine",
-                        changeKind = SyncChangeKind.ADDED,
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            SyncSummaryCardContent(
+                report = SyncReport(
+                    totalAdded = 3,
+                    addedBySource = listOf(
+                        SourceAdditionCount("dungeondice", "DungeonDice", 2),
+                        SourceAdditionCount("magicmerchant", "MagicMerchant", 1),
                     ),
-                    SyncChangedOffer(
-                        itemKey = "game:11",
-                        title = "Wyrmspan",
-                        sourceId = "dungeondice",
-                        sourceName = "DungeonDice",
-                        changeSummary = "59,90 € • Disponibile",
-                        changeKind = SyncChangeKind.ADDED,
+                    updatedCount = 2,
+                    syncMode = SyncMode.INCREMENTAL,
+                    timestampMs = 1_776_672_000_000L,
+                    addedItems = listOf(
+                        SyncChangedOffer(
+                            itemKey = "game:10",
+                            title = "Heat: Tunnel Vision",
+                            sourceId = "dungeondice",
+                            sourceName = "DungeonDice",
+                            changeSummary = "34,90 € • In preordine",
+                            changeKind = SyncChangeKind.ADDED,
+                        ),
+                        SyncChangedOffer(
+                            itemKey = "game:11",
+                            title = "Wyrmspan",
+                            sourceId = "dungeondice",
+                            sourceName = "DungeonDice",
+                            changeSummary = "59,90 € • Disponibile",
+                            changeKind = SyncChangeKind.ADDED,
+                        ),
+                    ),
+                    updatedItems = listOf(
+                        SyncChangedOffer(
+                            itemKey = "game:12",
+                            title = "Brass: Birmingham",
+                            sourceId = "dungeondice",
+                            sourceName = "DungeonDice",
+                            changeSummary = "64,90 € → 54,90 €",
+                            changeKind = SyncChangeKind.PRICE_DROP,
+                        ),
                     ),
                 ),
-                updatedItems = listOf(
-                    SyncChangedOffer(
-                        itemKey = "game:12",
-                        title = "Brass: Birmingham",
-                        sourceId = "dungeondice",
-                        sourceName = "DungeonDice",
-                        changeSummary = "64,90 € → 54,90 €",
-                        changeKind = SyncChangeKind.PRICE_DROP,
-                    ),
-                ),
-            ),
-            onDismiss = {},
-            onOpenItem = {},
-        )
+                onDismiss = {},
+                onOpenItem = {},
+                imageLookup = null,
+            )
+        }
     }
 }
 
-@Preview(name = "Sync Summary Updates Only — Light", showBackground = true)
+@Preview(name = "Sync Summary Updates Only — Dark", showBackground = true, widthDp = 400, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun SyncSummaryUpdatesOnlyPreview() {
     MeepleRadarTheme {
-        SyncSummaryDialog(
-            report = SyncReport(
-                totalAdded = 0,
-                addedBySource = emptyList(),
-                updatedCount = 2,
-                syncMode = SyncMode.INCREMENTAL,
-                timestampMs = 1_776_672_000_000L,
-                updatedItems = listOf(
-                    SyncChangedOffer(
-                        itemKey = "game:12",
-                        title = "Brass: Birmingham",
-                        sourceId = "dungeondice",
-                        sourceName = "DungeonDice",
-                        changeSummary = "64,90 € → 54,90 €",
-                        changeKind = SyncChangeKind.PRICE_DROP,
-                    ),
-                    SyncChangedOffer(
-                        itemKey = "game:13",
-                        title = "Dune: Imperium - Rivolta",
-                        sourceId = "magicmerchant",
-                        sourceName = "MagicMerchant",
-                        changeSummary = "Non disponibile → Disponibile",
-                        changeKind = SyncChangeKind.AVAILABILITY,
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            SyncSummaryCardContent(
+                report = SyncReport(
+                    totalAdded = 0,
+                    addedBySource = emptyList(),
+                    updatedCount = 2,
+                    syncMode = SyncMode.INCREMENTAL,
+                    timestampMs = 1_776_672_000_000L,
+                    updatedItems = listOf(
+                        SyncChangedOffer(
+                            itemKey = "game:12",
+                            title = "Brass: Birmingham",
+                            sourceId = "dungeondice",
+                            sourceName = "DungeonDice",
+                            changeSummary = "64,90 € → 54,90 €",
+                            changeKind = SyncChangeKind.PRICE_DROP,
+                        ),
+                        SyncChangedOffer(
+                            itemKey = "game:13",
+                            title = "Dune: Imperium - Rivolta",
+                            sourceId = "magicmerchant",
+                            sourceName = "MagicMerchant",
+                            changeSummary = "Non disponibile → Disponibile",
+                            changeKind = SyncChangeKind.AVAILABILITY,
+                        ),
                     ),
                 ),
-            ),
-            onDismiss = {},
-            onOpenItem = {},
-        )
+                onDismiss = {},
+                onOpenItem = {},
+                imageLookup = null,
+            )
+        }
     }
 }

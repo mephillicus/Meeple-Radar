@@ -316,6 +316,7 @@ fun PreordersScreen(
             report = report,
             onDismiss = vm::dismissSyncSummary,
             onOpenItem = onOpenAlertItem,
+            imageLookup = imageLookup,
         )
     }
 }
