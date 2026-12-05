@@ -2,6 +2,11 @@ package com.meepleradar.ui.components
 
 import android.content.res.Configuration
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -26,8 +31,10 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -35,6 +42,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,6 +52,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.semantics.Role
@@ -838,6 +848,79 @@ val NewsIconVector: ImageVector = ImageVector.Builder(
     build()
 }
 
+@Composable
+fun SettingsOrAlertsIconButton(
+    unreadAlertCount: Int,
+    hasActiveFilters: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val hasAlerts = unreadAlertCount > 0
+    IconButton(
+        onClick = onClick,
+        modifier = modifier.size(30.dp),
+    ) {
+        if (hasAlerts) {
+            val transition = rememberInfiniteTransition(label = "alertBellSwing")
+            val angleState = transition.animateFloat(
+                initialValue = 0f,
+                targetValue = 0f,
+                animationSpec = infiniteRepeatable(
+                    animation = keyframes {
+                        durationMillis = 2200
+                        0f at 0
+                        18f at 110
+                        (-16f) at 220
+                        12f at 330
+                        (-8f) at 440
+                        4f at 530
+                        0f at 620
+                        0f at 2200
+                    },
+                    repeatMode = RepeatMode.Restart,
+                ),
+                label = "alertBellAngle",
+            )
+
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Filled.Notifications,
+                    contentDescription = if (unreadAlertCount == 1) {
+                        "1 avviso non letto"
+                    } else {
+                        "$unreadAlertCount avvisi non letti"
+                    },
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier
+                        .size(16.dp)
+                        .graphicsLayer {
+                            rotationZ = angleState.value
+                            transformOrigin = TransformOrigin(0.5f, 0.15f)
+                        },
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier
+                        .size(6.dp)
+                        .align(Alignment.TopEnd),
+                ) {}
+            }
+        } else {
+            Icon(
+                imageVector = Icons.Filled.Settings,
+                contentDescription = "Filtri",
+                tint = if (hasActiveFilters) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier.size(15.dp),
+            )
+        }
+    }
+}
+
 @Preview(name = "Header Controls — Light", showBackground = true)
 @Preview(
     name = "Header Controls — Dark",
@@ -859,6 +942,8 @@ private fun HeaderControlsPreview() {
                     UnseenFilterPill(unseenCount = 12, hideSeen = false, onToggle = {})
                     UnseenFilterPill(unseenCount = 12, hideSeen = true, onToggle = {})
                     MarkAllSeenButton(unseenCount = 12, onClick = {})
+                    SettingsOrAlertsIconButton(unreadAlertCount = 0, hasActiveFilters = false, onClick = {})
+                    SettingsOrAlertsIconButton(unreadAlertCount = 2, hasActiveFilters = false, onClick = {})
                 }
                 CompactSearchBar(
                     query = "",

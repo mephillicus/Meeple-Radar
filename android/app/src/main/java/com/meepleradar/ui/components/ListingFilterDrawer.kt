@@ -39,11 +39,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -98,6 +98,7 @@ fun ListingFilterDrawerOverlay(
     onOpenAlerts: (() -> Unit)? = null,
     alertsVm: AlertsViewModel? = null,
     onOpenAlertItem: ((String) -> Unit)? = null,
+    initialTab: Int = 0,
 ) {
     Popup(
         onDismissRequest = onClose,
@@ -136,6 +137,7 @@ fun ListingFilterDrawerOverlay(
                     onOpenAlerts = onOpenAlerts,
                     alertsVm = alertsVm,
                     onOpenAlertItem = onOpenAlertItem,
+                    initialTab = initialTab,
                 )
             }
         }
@@ -172,8 +174,19 @@ fun ListingFilterDrawerContent(
     onOpenAlerts: (() -> Unit)? = null,
     alertsVm: AlertsViewModel? = null,
     onOpenAlertItem: ((String) -> Unit)? = null,
+    initialTab: Int = 0,
 ) {
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    val safeInitialTab = if (alertsVm != null) initialTab.coerceIn(0, 2) else 0
+    var selectedTab by remember(safeInitialTab) { mutableIntStateOf(safeInitialTab) }
+
+    LaunchedEffect(safeInitialTab, alertsVm) {
+        if (alertsVm != null) {
+            when (safeInitialTab) {
+                1 -> alertsVm.refresh()
+                2 -> alertsVm.refreshDiagnostics()
+            }
+        }
+    }
 
     var localHideUndated by remember(hideUndated) { mutableStateOf(hideUndated) }
     var localHidePriceless by remember(hidePriceless) { mutableStateOf(hidePriceless) }

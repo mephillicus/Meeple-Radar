@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,6 +56,7 @@ import com.meepleradar.ui.components.MarkAllSeenConfirmDialog
 import com.meepleradar.ui.components.MeepleVector
 import com.meepleradar.ui.components.ScreenContentInsets
 import com.meepleradar.ui.components.ScreenHeader
+import com.meepleradar.ui.components.SettingsOrAlertsIconButton
 import com.meepleradar.ui.components.SyncProgressCard
 import com.meepleradar.ui.components.SyncProgressState
 import com.meepleradar.ui.components.SyncSummaryDialog
@@ -94,7 +94,7 @@ fun IncomingScreen(
     val newlyAddedCount by vm.newlyAddedCountFlow.collectAsStateWithLifecycle()
     val unseenCount by vm.unseenCount.collectAsStateWithLifecycle()
 
-    var isFilterDrawerOpen by remember { mutableStateOf(false) }
+    var openDrawerTab by remember { mutableStateOf<Int?>(null) }
     var showMarkAllSeenDialog by remember { mutableStateOf(false) }
     var showIgnoredSheet by remember { mutableStateOf(false) }
 
@@ -202,17 +202,13 @@ fun IncomingScreen(
                                 )
                             }
 
-                            IconButton(
-                                onClick = { isFilterDrawerOpen = true },
-                                modifier = Modifier.size(30.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Settings,
-                                    contentDescription = "Filtri",
-                                    tint = if (hasActiveFilters) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(15.dp),
-                                )
-                            }
+                            SettingsOrAlertsIconButton(
+                                unreadAlertCount = unreadAlertCount,
+                                hasActiveFilters = hasActiveFilters,
+                                onClick = {
+                                    openDrawerTab = if (unreadAlertCount > 0 && alertsVm != null) 1 else 0
+                                },
+                            )
                         }
                     }
                 },
@@ -285,7 +281,7 @@ fun IncomingScreen(
         }
     }
 
-    if (isFilterDrawerOpen) {
+    openDrawerTab?.let { initialTab ->
         ListingFilterDrawerOverlay(
             sources = sources,
             selectedSources = selectedSources,
@@ -300,19 +296,20 @@ fun IncomingScreen(
             onHideEnglishChange = vm::setHideEnglish,
             ignoredCount = ignoredItems.size,
             onManageIgnored = {
-                isFilterDrawerOpen = false
+                openDrawerTab = null
                 vm.loadIgnoredItems()
                 showIgnoredSheet = true
             },
             unreadAlertCount = unreadAlertCount,
             onOpenAlerts = onOpenAlerts?.let { open ->
                 {
-                    isFilterDrawerOpen = false
+                    openDrawerTab = null
                     open()
                 }
             },
             alertsVm = alertsVm,
             onOpenAlertItem = onOpenAlertItem,
+            initialTab = initialTab,
             onApply = { newSelectedSources, newHideUndated, newHidePriceless, newHideSeen, newOnlyDiscounted, newAvailability, newSort ->
                 vm.applyFilters(
                     sourceIds = newSelectedSources,
@@ -323,13 +320,13 @@ fun IncomingScreen(
                     sortOption = newSort,
                     onlyDiscounted = newOnlyDiscounted,
                 )
-                isFilterDrawerOpen = false
+                openDrawerTab = null
             },
             onReset = {
                 vm.resetFilters()
-                isFilterDrawerOpen = false
+                openDrawerTab = null
             },
-            onClose = { isFilterDrawerOpen = false },
+            onClose = { openDrawerTab = null },
         )
     }
 

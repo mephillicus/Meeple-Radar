@@ -266,6 +266,7 @@ fun MeepleRadarNav(
                     vm = vm,
                     onOpen = { item -> navController.navigate(detailRoute(item.key)) },
                     imageLookup = container.boardGameImageLookup,
+                    unreadAlertCount = unreadAlertCount,
                     alertsVm = alertsVm,
                     onOpenAlertItem = { itemKey -> navController.navigate(detailRoute(itemKey)) },
                 )
@@ -281,6 +282,7 @@ fun MeepleRadarNav(
                     vm = vm,
                     onOpen = { item -> navController.navigate(detailRoute(item.key)) },
                     imageLookup = container.boardGameImageLookup,
+                    unreadAlertCount = unreadAlertCount,
                     alertsVm = alertsVm,
                     onOpenAlertItem = { itemKey -> navController.navigate(detailRoute(itemKey)) },
                 )
