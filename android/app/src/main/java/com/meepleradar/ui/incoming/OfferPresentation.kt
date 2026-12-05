@@ -1,19 +1,12 @@
 package com.meepleradar.ui.incoming
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import com.meepleradar.data.model.AvailabilityStatus
 import com.meepleradar.data.model.Offer
 import com.meepleradar.data.model.availabilityStatus
-import com.meepleradar.ui.theme.BggGoldDarkText
-import com.meepleradar.ui.theme.BggGoldText
-import com.meepleradar.ui.theme.ReprintRed
-import com.meepleradar.ui.theme.ReprintRedDark
-
-private val UnknownAvailabilityDark = Color(0xFF38BDF8)
-private val UnknownAvailabilityLight = Color(0xFF0284C7)
+import com.meepleradar.ui.theme.boardGameColors
 
 fun availabilityLabel(offer: Offer): String? = when (availabilityStatus(offer.availability, offer.releaseDate, reprintDate = offer.reprintDate)) {
     AvailabilityStatus.AVAILABLE -> "Disponibile"
@@ -81,18 +74,19 @@ fun availabilityColor(offer: Offer): Color = when (availabilityStatus(offer.avai
     AvailabilityStatus.UNAVAILABLE, AvailabilityStatus.DISCONTINUED -> MaterialTheme.colorScheme.error
     AvailabilityStatus.PREORDER -> MaterialTheme.colorScheme.primary
     AvailabilityStatus.BACKORDER -> MaterialTheme.colorScheme.secondary
-    AvailabilityStatus.REPRINT -> if (isSystemInDarkTheme()) ReprintRedDark else ReprintRed
+    AvailabilityStatus.REPRINT -> MaterialTheme.boardGameColors.reprintContent
     AvailabilityStatus.UNKNOWN -> unknownAvailabilityColor(offer)
 }
 
 @Composable
 fun offerPriceColor(offer: Offer, offers: List<Offer>): Color {
     val status = availabilityStatus(offer.availability, offer.releaseDate, reprintDate = offer.reprintDate)
+    val bgColors = MaterialTheme.boardGameColors
     return when (status) {
         AvailabilityStatus.UNAVAILABLE, AvailabilityStatus.DISCONTINUED -> MaterialTheme.colorScheme.error
         AvailabilityStatus.PREORDER -> MaterialTheme.colorScheme.primary
         AvailabilityStatus.BACKORDER -> MaterialTheme.colorScheme.secondary
-        AvailabilityStatus.REPRINT -> if (isSystemInDarkTheme()) ReprintRedDark else ReprintRed
+        AvailabilityStatus.REPRINT -> bgColors.reprintContent
         AvailabilityStatus.UNKNOWN -> unknownAvailabilityColor(offer)
         else -> {
             val lowestPrice = lowestComparableEuroPrice(offers)
@@ -100,7 +94,7 @@ fun offerPriceColor(offer: Offer, offers: List<Offer>): Color {
                 offer.price?.currency == "EUR" && lowestPrice != null && offer.price.amount == lowestPrice ->
                     MaterialTheme.colorScheme.tertiary
                 offer.price?.currency == "EUR" && lowestPrice != null ->
-                    if (isSystemInDarkTheme()) BggGoldDarkText else BggGoldText
+                    bgColors.goldAccent
                 status == AvailabilityStatus.AVAILABLE ->
                     MaterialTheme.colorScheme.tertiary
                 else -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -112,5 +106,5 @@ fun offerPriceColor(offer: Offer, offers: List<Offer>): Color {
 @Composable
 private fun unknownAvailabilityColor(offer: Offer): Color {
     if (offer.availability.isNullOrBlank()) return MaterialTheme.colorScheme.onSurfaceVariant
-    return if (isSystemInDarkTheme()) UnknownAvailabilityDark else UnknownAvailabilityLight
+    return MaterialTheme.boardGameColors.unknownAvailability
 }

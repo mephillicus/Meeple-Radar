@@ -3,7 +3,6 @@ package com.meepleradar.ui.components
 import android.content.res.Configuration
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,15 +56,8 @@ import com.meepleradar.ui.incoming.dateLabel
 import com.meepleradar.ui.incoming.offerPriceColor
 import com.meepleradar.ui.incoming.orderedOffersForDisplay
 import com.meepleradar.ui.incoming.reprintLabel
-import com.meepleradar.ui.theme.BggGoldBackground
-import com.meepleradar.ui.theme.BggGoldDarkBackground
-import com.meepleradar.ui.theme.BggGoldDarkText
-import com.meepleradar.ui.theme.BggGoldText
 import com.meepleradar.ui.theme.MeepleRadarTheme
-import com.meepleradar.ui.theme.ReprintRed
-import com.meepleradar.ui.theme.ReprintRedBackground
-import com.meepleradar.ui.theme.ReprintRedDark
-import com.meepleradar.ui.theme.ReprintRedDarkBackground
+import com.meepleradar.ui.theme.boardGameColors
 import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -291,11 +283,11 @@ fun ListingCard(
 
 @Composable
 fun RatingBadge(rating: Double, modifier: Modifier = Modifier) {
-    val isDark = isSystemInDarkTheme()
+    val bgColors = MaterialTheme.boardGameColors
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(8.dp),
-        color = if (isDark) BggGoldDarkBackground else BggGoldBackground,
+        color = bgColors.goldContainer,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -305,13 +297,13 @@ fun RatingBadge(rating: Double, modifier: Modifier = Modifier) {
                 imageVector = Icons.Filled.Star,
                 contentDescription = null,
                 modifier = Modifier.size(12.dp),
-                tint = if (isDark) BggGoldDarkText else BggGoldText,
+                tint = bgColors.goldAccent,
             )
             Spacer(Modifier.width(3.dp))
             Text(
                 text = "%.1f".format(Locale.US, rating),
                 style = MaterialTheme.typography.labelSmall,
-                color = if (isDark) BggGoldDarkText else BggGoldText,
+                color = bgColors.goldAccent,
                 fontWeight = FontWeight.Bold,
             )
         }
@@ -320,17 +312,17 @@ fun RatingBadge(rating: Double, modifier: Modifier = Modifier) {
 
 @Composable
 fun PriceDropBadge(dropPct: Double, modifier: Modifier = Modifier) {
-    val isDark = isSystemInDarkTheme()
+    val bgColors = MaterialTheme.boardGameColors
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(6.dp),
-        color = if (isDark) Color(0xFF14532D) else Color(0xFFDCFCE7),
+        color = bgColors.priceDropContainer,
     ) {
         Text(
             text = "-${dropPct.roundToInt()}%",
             style = MaterialTheme.typography.labelSmall,
             fontSize = 10.sp,
-            color = if (isDark) Color(0xFF86EFAC) else Color(0xFF15803D),
+            color = bgColors.priceDropContent,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             softWrap = false,
@@ -341,16 +333,16 @@ fun PriceDropBadge(dropPct: Double, modifier: Modifier = Modifier) {
 
 @Composable
 fun ReprintBadge(reprintDate: LocalDate?, modifier: Modifier = Modifier) {
-    val isDark = isSystemInDarkTheme()
+    val bgColors = MaterialTheme.boardGameColors
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(8.dp),
-        color = if (isDark) ReprintRedDarkBackground else ReprintRedBackground,
+        color = bgColors.reprintContainer,
     ) {
         Text(
             text = reprintLabel(reprintDate),
             style = MaterialTheme.typography.labelSmall,
-            color = if (isDark) ReprintRedDark else ReprintRed,
+            color = bgColors.reprintContent,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             softWrap = false,

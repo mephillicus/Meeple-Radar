@@ -74,6 +74,7 @@ import com.meepleradar.ui.components.LoadingView
 import com.meepleradar.ui.components.RatingBadge
 import com.meepleradar.ui.components.ScreenContentInsets
 import com.meepleradar.ui.components.ScreenHeader
+import com.meepleradar.ui.theme.boardGameColors
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -378,7 +379,7 @@ private fun ExpansionDotFilterPill(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val isDark = MaterialTheme.boardGameColors.isDark
     val newsDotColor = when {
         active -> Color(0xFFA5D6A7)
         count > 0 -> if (isDark) Color(0xFF81C784) else Color(0xFF2E7D32)
@@ -677,7 +678,7 @@ private fun ExpansionAvailabilityDot(
     availability: ExpansionAvailability,
     onClick: () -> Unit,
 ) {
-    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val isDark = MaterialTheme.boardGameColors.isDark
     val color = when (availability.type) {
         ExpansionAvailabilityType.PREORDER -> if (isDark) Color(0xFF90CAF9) else Color(0xFF1976D2)
         ExpansionAvailabilityType.NEWS -> if (isDark) Color(0xFF81C784) else Color(0xFF2E7D32)

@@ -15,7 +15,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -90,6 +89,7 @@ import com.meepleradar.ui.incoming.availabilityLabel
 import com.meepleradar.ui.incoming.offerPriceColor
 import com.meepleradar.ui.incoming.priceLabel
 import com.meepleradar.ui.theme.MeepleRadarTheme
+import com.meepleradar.ui.theme.boardGameColors
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
@@ -112,9 +112,9 @@ internal fun OfferRow(
 ) {
     val priceColor = offerPriceColor(offer, allOffers)
     val stockColor = availabilityColor(offer)
-    val isDark = isSystemInDarkTheme()
-    val dropBadgeBg = if (isDark) Color(0xFF14532D) else Color(0xFFDCFCE7)
-    val dropBadgeFg = if (isDark) Color(0xFF86EFAC) else Color(0xFF15803D)
+    val bgColors = MaterialTheme.boardGameColors
+    val dropBadgeBg = bgColors.priceDropContainer
+    val dropBadgeFg = bgColors.priceDropContent
 
     val effectiveDropPct = (bestPrice?.priceDropPct ?: offer.priceDropPct)
         ?.takeIf { it >= MIN_VISIBLE_PRICE_DROP_PCT }
@@ -305,7 +305,7 @@ internal fun ExternalPriceCompareCard(
         scraperOverride ?: WebViewExternalSiteScraper(context)
     }
     val scope = rememberCoroutineScope()
-    val isDark = isSystemInDarkTheme()
+    val isDark = MaterialTheme.boardGameColors.isDark
 
     var selectedSite by remember(sanitizedQuery) { mutableStateOf(initialSelectedSite) }
     val panelStates = remember(sanitizedQuery) {

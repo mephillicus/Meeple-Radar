@@ -5,6 +5,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 
 @Composable
@@ -23,9 +25,13 @@ fun MeepleRadarTheme(
         else -> LightColors
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = MeepleTypography,
-        content = content,
-    )
+    val boardGameColors = remember(darkTheme) { boardGameColors(isDark = darkTheme) }
+
+    CompositionLocalProvider(LocalBoardGameColors provides boardGameColors) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = MeepleTypography,
+            content = content,
+        )
+    }
 }

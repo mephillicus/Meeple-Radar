@@ -11,7 +11,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -80,6 +79,7 @@ import com.meepleradar.notifications.NotificationHelper
 import com.meepleradar.notifications.PendingAlertNotification
 import com.meepleradar.ui.components.BlockVector
 import com.meepleradar.ui.theme.MeepleRadarTheme
+import com.meepleradar.ui.theme.boardGameColors
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
@@ -545,22 +545,22 @@ private fun AlertRowCard(
     onClick: () -> Unit,
     onOpen: () -> Unit,
 ) {
-    val isDark = isSystemInDarkTheme()
+    val bgColors = MaterialTheme.boardGameColors
     val (typeLabel, badgeBg, badgeFg) = when (alert.alertType) {
         UserAlertType.PRICE_DROP -> Triple(
             "Calo di prezzo",
-            if (isDark) Color(0xFF14532D) else Color(0xFFDCFCE7),
-            if (isDark) Color(0xFF86EFAC) else Color(0xFF15803D),
+            bgColors.priceDropContainer,
+            bgColors.priceDropContent,
         )
         UserAlertType.BACK_IN_STOCK -> Triple(
             "Tornato disponibile",
-            if (isDark) Color(0xFF1E3A8A) else Color(0xFFDBEAFE),
-            if (isDark) Color(0xFF93C5FD) else Color(0xFF1D4ED8),
+            bgColors.backInStockContainer,
+            bgColors.backInStockContent,
         )
         UserAlertType.NEW_EXPANSION -> Triple(
             "Nuova espansione",
-            if (isDark) Color(0xFF78350F) else Color(0xFFFEF3C7),
-            if (isDark) Color(0xFFFCD34D) else Color(0xFFB45309),
+            bgColors.goldContainer,
+            bgColors.goldAccent,
         )
     }
 
