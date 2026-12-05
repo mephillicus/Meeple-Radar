@@ -1,14 +1,26 @@
 package com.meepleradar.ui.components
 
 import android.content.res.Configuration
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,7 +51,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,12 +59,23 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.semantics.Role
@@ -64,7 +86,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.meepleradar.ui.theme.BggGoldDarkText
+import com.meepleradar.ui.theme.BggGoldText
 import com.meepleradar.ui.theme.MeepleRadarTheme
+import com.meepleradar.ui.theme.Violet40
+import com.meepleradar.ui.theme.VioletContainerDark
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 val MeepleVector: ImageVector = ImageVector.Builder(
     name = "Meeple",
@@ -285,31 +314,273 @@ fun CompactSearchBar(
 val ScreenContentInsets: WindowInsets
     @Composable get() = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
 
+private val BOARDGAME_LOADING_PHRASES = listOf(
+    "Lancio i dadi…",
+    "Preparo la plancia…",
+    "Mescolo le carte…",
+    "Sposto i meeple…",
+)
+
+private val DICE_ROLL_SEQUENCE = listOf(6, 3, 5, 2, 4, 1)
+
 @Composable
-fun LoadingView(modifier: Modifier = Modifier) {
+fun LoadingView(
+    modifier: Modifier = Modifier,
+    message: String? = null,
+) {
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val goldAccent = if (isDark) BggGoldDarkText else BggGoldText
+    val primaryColor = MaterialTheme.colorScheme.primary
+
+    var phraseIndex by remember { mutableIntStateOf(0) }
+    LaunchedEffect(message) {
+        if (message == null) {
+            while (true) {
+                delay(1800.milliseconds)
+                phraseIndex = (phraseIndex + 1) % BOARDGAME_LOADING_PHRASES.size
+            }
+        }
+    }
+
     Box(
-        modifier = modifier.fillMaxSize().padding(24.dp),
+        modifier = modifier
+            .fillMaxSize()
+            .padding(24.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Card(
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+        Surface(
+            shape = RoundedCornerShape(26.dp),
+            color = MaterialTheme.colorScheme.surface,
+            shadowElevation = 8.dp,
+            border = BorderStroke(
+                width = 1.25.dp,
+                brush = Brush.linearGradient(
+                    listOf(
+                        goldAccent.copy(alpha = if (isDark) 0.7f else 0.6f),
+                        primaryColor.copy(alpha = if (isDark) 0.75f else 0.55f),
+                        goldAccent.copy(alpha = if (isDark) 0.6f else 0.5f),
+                    ),
+                ),
+            ),
         ) {
-            Column(
-                modifier = Modifier.padding(32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
+            Box(
+                modifier = Modifier.background(
+                    Brush.verticalGradient(
+                        listOf(
+                            primaryColor.copy(alpha = if (isDark) 0.16f else 0.08f),
+                            Color.Transparent,
+                        ),
+                    ),
+                ),
             ) {
-                CircularProgressIndicator(
-                    color = MaterialTheme.colorScheme.primary,
-                    strokeWidth = 3.dp,
+                Column(
+                    modifier = Modifier.padding(horizontal = 36.dp, vertical = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    BoardGameDiceLoader(goldAccent = goldAccent)
+
+                    Spacer(Modifier.height(14.dp))
+
+                    val activePhrase = message ?: BOARDGAME_LOADING_PHRASES[phraseIndex]
+                    AnimatedContent(
+                        targetState = activePhrase,
+                        transitionSpec = {
+                            (slideInVertically(tween(240)) { it / 2 } + fadeIn(tween(220))) togetherWith
+                                (slideOutVertically(tween(200)) { -it / 2 } + fadeOut(tween(180)))
+                        },
+                        label = "LoadingPhrase",
+                    ) { phrase ->
+                        Text(
+                            text = phrase,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+
+                    Spacer(Modifier.height(4.dp))
+
+                    Text(
+                        text = "✦  Meeple Radar  ✦",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            letterSpacing = 0.8.sp,
+                        ),
+                        color = goldAccent.copy(alpha = 0.85f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BoardGameDiceLoader(
+    goldAccent: Color,
+    modifier: Modifier = Modifier,
+) {
+    val jumpProgress = remember { Animatable(0f) } // 0 = a terra, 1 = apice del salto
+    val rotation = remember { Animatable(0f) }
+    val squashX = remember { Animatable(1f) }
+    val squashY = remember { Animatable(1f) }
+    var rollStep by remember { mutableIntStateOf(0) }
+    val currentFace = DICE_ROLL_SEQUENCE[rollStep % DICE_ROLL_SEQUENCE.size]
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            // Slancio e salto verso l'alto con rotazione di 90°
+            val nextRotation = rotation.value + 90f
+            val liftJob = launch {
+                jumpProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing),
                 )
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    text = "Caricamento in corso...",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            }
+            val spinJob = launch {
+                rotation.animateTo(
+                    targetValue = nextRotation,
+                    animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+                )
+            }
+            launch {
+                squashX.animateTo(0.92f, tween(160))
+            }
+            launch {
+                squashY.animateTo(1.08f, tween(160))
+            }
+            liftJob.join()
+
+            // A mezz'aria il dado cambia faccia
+            rollStep = (rollStep + 1) % DICE_ROLL_SEQUENCE.size
+
+            // Ricaduta elastica sul tavolo
+            val fallJob = launch {
+                jumpProgress.animateTo(
+                    targetValue = 0f,
+                    animationSpec = spring(
+                        dampingRatio = 0.48f,
+                        stiffness = Spring.StiffnessMedium,
+                    ),
+                )
+            }
+            launch {
+                delay(140.milliseconds)
+                squashX.animateTo(1.10f, tween(80))
+                squashX.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium))
+            }
+            launch {
+                delay(140.milliseconds)
+                squashY.animateTo(0.90f, tween(80))
+                squashY.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium))
+            }
+            fallJob.join()
+            spinJob.join()
+
+            // Breve pausa sul tavolo per leggere il numero uscito
+            delay(280.milliseconds)
+        }
+    }
+
+    val shadowColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
+
+    Box(
+        modifier = modifier.size(width = 96.dp, height = 92.dp),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        // Ombra ovale sul tavolo che si rimpicciolisce quando il dado salta
+        Canvas(
+            modifier = Modifier
+                .padding(bottom = 4.dp)
+                .size(width = 52.dp, height = 12.dp),
+        ) {
+            val scale = 1f - 0.42f * jumpProgress.value.coerceIn(0f, 1f)
+            val ovalWidth = size.width * scale
+            val ovalHeight = size.height * scale
+            drawOval(
+                color = shadowColor.copy(alpha = shadowColor.alpha * scale),
+                topLeft = Offset((size.width - ovalWidth) / 2f, (size.height - ovalHeight) / 2f),
+                size = Size(ovalWidth, ovalHeight),
+            )
+        }
+
+        // Dado d6 vero e proprio
+        Canvas(
+            modifier = Modifier
+                .padding(bottom = 12.dp)
+                .size(56.dp)
+                .graphicsLayer {
+                    translationY = -jumpProgress.value * 26.dp.toPx()
+                    rotationZ = rotation.value
+                    scaleX = squashX.value
+                    scaleY = squashY.value
+                },
+        ) {
+            val corner = 13.dp.toPx()
+            val strokeW = 2.2.dp.toPx()
+
+            // Corpo del dado sfumato viola
+            drawRoundRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(Violet40, VioletContainerDark),
+                    start = Offset.Zero,
+                    end = Offset(size.width, size.height),
+                ),
+                cornerRadius = CornerRadius(corner, corner),
+            )
+
+            // Riflesso morbido in alto a sinistra per volume 3D
+            drawRoundRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.24f),
+                        Color.Transparent,
+                    ),
+                    start = Offset.Zero,
+                    end = Offset(size.width * 0.65f, size.height * 0.65f),
+                ),
+                cornerRadius = CornerRadius(corner, corner),
+            )
+
+            // Bordo dorato BGG
+            drawRoundRect(
+                color = goldAccent,
+                topLeft = Offset(strokeW / 2f, strokeW / 2f),
+                size = Size(size.width - strokeW, size.height - strokeW),
+                cornerRadius = CornerRadius(corner, corner),
+                style = Stroke(width = strokeW),
+            )
+
+            // Pallini (pips) per facce 1..6
+            val isGoldFace = currentFace == 1 || currentFace == 6
+            val pipColor = if (isGoldFace) BggGoldDarkText else Color.White
+            val pipRadius = if (currentFace == 1) size.minDimension * 0.115f else size.minDimension * 0.082f
+            val lo = size.minDimension * 0.28f
+            val mid = size.minDimension * 0.50f
+            val hi = size.minDimension * 0.72f
+
+            val pips = when (currentFace) {
+                1 -> listOf(Offset(mid, mid))
+                2 -> listOf(Offset(lo, lo), Offset(hi, hi))
+                3 -> listOf(Offset(lo, lo), Offset(mid, mid), Offset(hi, hi))
+                4 -> listOf(Offset(lo, lo), Offset(hi, lo), Offset(lo, hi), Offset(hi, hi))
+                5 -> listOf(Offset(lo, lo), Offset(hi, lo), Offset(mid, mid), Offset(lo, hi), Offset(hi, hi))
+                else -> listOf(
+                    Offset(lo, lo),
+                    Offset(hi, lo),
+                    Offset(lo, mid),
+                    Offset(hi, mid),
+                    Offset(lo, hi),
+                    Offset(hi, hi),
+                )
+            }
+
+            pips.forEach { center ->
+                drawCircle(
+                    color = pipColor,
+                    radius = pipRadius,
+                    center = center,
                 )
             }
         }

@@ -115,12 +115,44 @@ fun MeepleRadarNav(
             }
         },
     )
+    val incomingVm: IncomingViewModel = viewModel(
+        factory = viewModelFactory {
+            initializer { IncomingViewModel(container.repository) }
+        },
+    )
+    val newsVm: NewsViewModel = viewModel(
+        factory = viewModelFactory {
+            initializer { NewsViewModel(container.repository) }
+        },
+    )
+    val preordersVm: PreordersViewModel = viewModel(
+        factory = viewModelFactory {
+            initializer { PreordersViewModel(container.repository) }
+        },
+    )
+    val favoritesVm: FavoritesViewModel = viewModel(
+        factory = viewModelFactory {
+            initializer { FavoritesViewModel(container.repository) }
+        },
+    )
+    val myCollectionVm: BggCollectionViewModel = viewModel(
+        factory = viewModelFactory {
+            initializer {
+                BggCollectionViewModel(
+                    api = container.bggCollectionApi,
+                    store = container.bggCollectionStore,
+                    repository = container.repository,
+                )
+            }
+        },
+    )
     val unreadAlertCount by alertsVm.unreadCount.collectAsStateWithLifecycle()
     var showAlertsSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         alertsVm.refresh()
         alertsVm.refreshDiagnostics()
+        favoritesVm.refreshIfNeeded()
     }
 
     LaunchedEffect(pendingDetailKey) {
@@ -300,9 +332,9 @@ fun MeepleRadarNav(
                         if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
                             val dir = if (toIdx > fromIdx) 1 else -1
                             slideInHorizontally(
-                                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
-                            ) { (it * 0.22f * dir).toInt() } +
-                                fadeIn(animationSpec = tween(durationMillis = 220))
+                                animationSpec = tween(durationMillis = 340, easing = FastOutSlowInEasing),
+                            ) { fullWidth -> fullWidth * dir } +
+                                fadeIn(animationSpec = tween(durationMillis = 150))
                         } else {
                             fadeIn(animationSpec = tween(durationMillis = 220))
                         }
@@ -325,9 +357,13 @@ fun MeepleRadarNav(
                         if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
                             val dir = if (toIdx > fromIdx) -1 else 1
                             slideOutHorizontally(
-                                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
-                            ) { (it * 0.22f * dir).toInt() } +
-                                fadeOut(animationSpec = tween(durationMillis = 180))
+                                animationSpec = tween(durationMillis = 340, easing = FastOutSlowInEasing),
+                            ) { fullWidth -> (fullWidth * 0.35f * dir).toInt() } +
+                                scaleOut(
+                                    targetScale = 0.94f,
+                                    animationSpec = tween(durationMillis = 340, easing = FastOutSlowInEasing),
+                                ) +
+                                fadeOut(animationSpec = tween(durationMillis = 260))
                         } else {
                             fadeOut(animationSpec = tween(durationMillis = 180))
                         }
@@ -350,9 +386,9 @@ fun MeepleRadarNav(
                         if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
                             val dir = if (toIdx > fromIdx) 1 else -1
                             slideInHorizontally(
-                                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
-                            ) { (it * 0.22f * dir).toInt() } +
-                                fadeIn(animationSpec = tween(durationMillis = 220))
+                                animationSpec = tween(durationMillis = 340, easing = FastOutSlowInEasing),
+                            ) { fullWidth -> fullWidth * dir } +
+                                fadeIn(animationSpec = tween(durationMillis = 150))
                         } else {
                             fadeIn(animationSpec = tween(durationMillis = 220))
                         }
@@ -379,9 +415,13 @@ fun MeepleRadarNav(
                         if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
                             val dir = if (toIdx > fromIdx) -1 else 1
                             slideOutHorizontally(
-                                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
-                            ) { (it * 0.22f * dir).toInt() } +
-                                fadeOut(animationSpec = tween(durationMillis = 180))
+                                animationSpec = tween(durationMillis = 340, easing = FastOutSlowInEasing),
+                            ) { fullWidth -> (fullWidth * 0.35f * dir).toInt() } +
+                                scaleOut(
+                                    targetScale = 0.94f,
+                                    animationSpec = tween(durationMillis = 340, easing = FastOutSlowInEasing),
+                                ) +
+                                fadeOut(animationSpec = tween(durationMillis = 260))
                         } else {
                             fadeOut(animationSpec = tween(durationMillis = 180))
                         }
@@ -390,13 +430,8 @@ fun MeepleRadarNav(
             },
         ) {
             composable(ROUTE_INCOMING) {
-                val vm: IncomingViewModel = viewModel(
-                    factory = viewModelFactory {
-                        initializer { IncomingViewModel(container.repository) }
-                    },
-                )
                 IncomingScreen(
-                    vm = vm,
+                    vm = incomingVm,
                     onOpen = { item -> navController.navigate(detailRoute(item.key)) },
                     imageLookup = container.boardGameImageLookup,
                     unreadAlertCount = unreadAlertCount,
@@ -410,13 +445,8 @@ fun MeepleRadarNav(
             }
 
             composable(ROUTE_NEWS) {
-                val vm: NewsViewModel = viewModel(
-                    factory = viewModelFactory {
-                        initializer { NewsViewModel(container.repository) }
-                    },
-                )
                 NewsScreen(
-                    vm = vm,
+                    vm = newsVm,
                     onOpen = { item -> navController.navigate(detailRoute(item.key)) },
                     imageLookup = container.boardGameImageLookup,
                     unreadAlertCount = unreadAlertCount,
@@ -426,13 +456,8 @@ fun MeepleRadarNav(
             }
 
             composable(ROUTE_PREORDERS) {
-                val vm: PreordersViewModel = viewModel(
-                    factory = viewModelFactory {
-                        initializer { PreordersViewModel(container.repository) }
-                    },
-                )
                 PreordersScreen(
-                    vm = vm,
+                    vm = preordersVm,
                     onOpen = { item -> navController.navigate(detailRoute(item.key)) },
                     imageLookup = container.boardGameImageLookup,
                     unreadAlertCount = unreadAlertCount,
@@ -442,13 +467,8 @@ fun MeepleRadarNav(
             }
 
             composable(ROUTE_FAVORITES) {
-                val vm: FavoritesViewModel = viewModel(
-                    factory = viewModelFactory {
-                        initializer { FavoritesViewModel(container.repository) }
-                    },
-                )
                 FavoritesScreen(
-                    vm = vm,
+                    vm = favoritesVm,
                     onOpen = { item -> navController.navigate(detailRoute(item.key)) },
                     imageLookup = container.boardGameImageLookup,
                     unreadAlertCount = unreadAlertCount,
@@ -460,19 +480,8 @@ fun MeepleRadarNav(
             }
 
             composable(ROUTE_MY_COLLECTION) {
-                val vm: BggCollectionViewModel = viewModel(
-                    factory = viewModelFactory {
-                        initializer {
-                            BggCollectionViewModel(
-                                api = container.bggCollectionApi,
-                                store = container.bggCollectionStore,
-                                repository = container.repository,
-                            )
-                        }
-                    },
-                )
                 MyCollectionScreen(
-                    vm = vm,
+                    vm = myCollectionVm,
                     imageLookup = container.boardGameImageLookup,
                     onOpen = { item -> navController.navigate(detailRoute(item.key)) },
                 )

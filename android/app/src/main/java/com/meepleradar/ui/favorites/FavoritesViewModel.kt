@@ -74,6 +74,10 @@ class FavoritesViewModel(
         }
     }
 
+    fun refreshIfNeeded() {
+        refresh(showLoadingState = !hasLoaded, forceRefresh = false)
+    }
+
     fun refresh(showLoadingState: Boolean = true, forceRefresh: Boolean = false) {
         if (showLoadingState) {
             _state.value = IncomingUiState.Loading

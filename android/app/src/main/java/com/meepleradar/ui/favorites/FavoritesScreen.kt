@@ -74,7 +74,7 @@ fun FavoritesScreen(
 
     var showIgnoredSheet by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) { vm.refresh() }
+    LaunchedEffect(Unit) { vm.refreshIfNeeded() }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
