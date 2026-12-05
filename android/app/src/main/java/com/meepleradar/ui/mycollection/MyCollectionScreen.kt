@@ -1,7 +1,13 @@
 package com.meepleradar.ui.mycollection
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,16 +32,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -51,30 +54,39 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.meepleradar.data.model.BggCollectionGame
 import com.meepleradar.data.model.Game
 import com.meepleradar.data.model.IncomingItem
 import com.meepleradar.data.model.ItemKind
-import com.meepleradar.data.remote.BoardGameImageLookup
 import com.meepleradar.data.remote.BggLink
+import com.meepleradar.data.remote.BoardGameImageLookup
+import com.meepleradar.ui.components.BoardGameCardFrame
+import com.meepleradar.ui.components.BoardGameDialogShell
+import com.meepleradar.ui.components.BoardGameMedallion
+import com.meepleradar.ui.components.BoardGameOrnamentDivider
 import com.meepleradar.ui.components.CompactSearchBar
 import com.meepleradar.ui.components.EmptyView
 import com.meepleradar.ui.components.GameCover
+import com.meepleradar.ui.components.HeaderActionCapsule
 import com.meepleradar.ui.components.ListingCard
 import com.meepleradar.ui.components.LoadingView
+import com.meepleradar.ui.components.MeepleVector
 import com.meepleradar.ui.components.RatingBadge
 import com.meepleradar.ui.components.ScreenContentInsets
 import com.meepleradar.ui.components.ScreenHeader
+import com.meepleradar.ui.components.ShimmerBox
 import com.meepleradar.ui.theme.boardGameColors
+import com.meepleradar.ui.theme.tabularNumbers
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -97,18 +109,38 @@ fun MyCollectionScreen(
     var showFilters by remember { mutableStateOf(false) }
     var showLogoutConfirmation by remember { mutableStateOf(false) }
 
+    val contentState = state as? BggCollectionUiState.Content
+    val normalizedQuery = remember(searchQuery) { searchQuery.trim().lowercase(Locale.ROOT) }
+    val visibleGames = remember(
+        contentState,
+        showBaseGames,
+        onlyWithExpansionDot,
+        normalizedQuery,
+    ) {
+        if (contentState == null) {
+            emptyList()
+        } else {
+            contentState.games.filter { game ->
+                !game.isExpansionGame() &&
+                    showBaseGames &&
+                    (!onlyWithExpansionDot || contentState.hasAvailableExpansion(game.bggId)) &&
+                    (normalizedQuery.isEmpty() || game.name.lowercase(Locale.ROOT).contains(normalizedQuery))
+            }
+        }
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         contentWindowInsets = ScreenContentInsets,
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            val contentState = state as? BggCollectionUiState.Content
             val hasActiveFilters = !showBaseGames || !showExpansionPills || onlyWithExpansionDot
             val gamesWithDotCount = contentState?.gamesWithAvailableExpansionsCount ?: 0
 
             ScreenHeader(
                 title = "Miei",
                 onRefresh = { vm.refresh() },
+                countBadge = if (contentState != null) visibleGames.size else null,
                 trailingContent = {
                     if (contentState != null) {
                         Row(
@@ -120,21 +152,7 @@ fun MyCollectionScreen(
                                 active = onlyWithExpansionDot,
                                 onToggle = { vm.toggleOnlyWithExpansionDot() },
                             )
-                            Row(
-                                modifier = Modifier
-                                    .height(34.dp)
-                                    .background(
-                                        if (hasActiveFilters) {
-                                            MaterialTheme.colorScheme.primaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.surfaceVariant
-                                        },
-                                        RoundedCornerShape(10.dp),
-                                    )
-                                    .padding(horizontal = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
+                            HeaderActionCapsule(highlighted = hasActiveFilters) {
                                 IconButton(
                                     onClick = { vm.refresh() },
                                     enabled = !contentState.refreshing,
@@ -143,6 +161,11 @@ fun MyCollectionScreen(
                                     Icon(
                                         Icons.Filled.Refresh,
                                         contentDescription = "Aggiorna collezione BGG",
+                                        tint = (if (hasActiveFilters) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }).copy(alpha = if (contentState.refreshing) 0.45f else 1f),
                                         modifier = Modifier.size(15.dp),
                                     )
                                 }
@@ -154,7 +177,7 @@ fun MyCollectionScreen(
                                         Icons.Filled.Settings,
                                         contentDescription = "Filtri",
                                         tint = if (hasActiveFilters) {
-                                            MaterialTheme.colorScheme.primary
+                                            MaterialTheme.colorScheme.onPrimaryContainer
                                         } else {
                                             MaterialTheme.colorScheme.onSurfaceVariant
                                         },
@@ -186,17 +209,10 @@ fun MyCollectionScreen(
                 is BggCollectionUiState.Loading -> LoadingView()
 
                 is BggCollectionUiState.Content -> {
-                    val normalizedQuery = searchQuery.trim().lowercase(Locale.ROOT)
                     val ownedExpansionIds = current.games
                         .filter { it.isExpansionGame() }
                         .map { it.bggId }
                         .toSet()
-                    val visibleGames = current.games.filter { game ->
-                        !game.isExpansionGame() &&
-                            showBaseGames &&
-                            (!onlyWithExpansionDot || current.hasAvailableExpansion(game.bggId)) &&
-                            (normalizedQuery.isEmpty() || game.name.lowercase(Locale.ROOT).contains(normalizedQuery))
-                    }
 
                     PullToRefreshBox(
                         isRefreshing = current.refreshing,
@@ -262,6 +278,7 @@ fun MyCollectionScreen(
                                             onToggleExpansion = { ownership -> vm.toggleExpansionSection(game.bggId, ownership) },
                                             onRetryExpansions = { vm.retryExpansions(game.bggId) },
                                             onOpenExpansion = onOpen,
+                                            modifier = Modifier.animateItem(),
                                         )
                                     }
                                 }
@@ -295,21 +312,12 @@ fun MyCollectionScreen(
     }
 
     if (showLogoutConfirmation) {
-        AlertDialog(
-            onDismissRequest = { showLogoutConfirmation = false },
-            title = { Text("Disconnettere BGG?") },
-            text = { Text("Il nome utente e la copia locale della collezione verranno rimossi.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showLogoutConfirmation = false
-                        vm.logout()
-                    },
-                ) { Text("Esci") }
+        BggLogoutConfirmDialog(
+            onConfirm = {
+                showLogoutConfirmation = false
+                vm.logout()
             },
-            dismissButton = {
-                TextButton(onClick = { showLogoutConfirmation = false }) { Text("Annulla") }
-            },
+            onDismiss = { showLogoutConfirmation = false },
         )
     }
 }
@@ -324,50 +332,85 @@ private fun SetupContent(
     var input by remember(username) { mutableStateOf(username) }
     var tokenInput by remember(apiToken) { mutableStateOf(apiToken) }
     val uriHandler = LocalUriHandler.current
-    Column(
+    val bgColors = MaterialTheme.boardGameColors
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .imePadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Text("Collega la tua collezione BGG", style = MaterialTheme.typography.titleLarge)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "BGG richiede un token applicazione per accedere all'API. Non inserire la password del tuo account. " +
-                "La collezione deve essere pubblica.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(16.dp))
-        OutlinedTextField(
-            value = input,
-            onValueChange = { input = it },
-            label = { Text("Nome utente BGG") },
-            singleLine = true,
+        BoardGameCardFrame(
+            shape = RoundedCornerShape(24.dp),
+            borderColor = bgColors.goldAccent.copy(alpha = if (bgColors.isDark) 0.42f else 0.34f),
+            accentGlowColor = bgColors.heroGlowPrimary,
             modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            value = tokenInput,
-            onValueChange = { tokenInput = it },
-            label = { Text("Token applicazione BGG") },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        TextButton(onClick = { uriHandler.openUri("https://boardgamegeek.com/applications") }) {
-            Text("Ottieni un token su BoardGameGeek")
-        }
-        error?.let {
-            Spacer(Modifier.height(8.dp))
-            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-        }
-        Spacer(Modifier.height(12.dp))
-        Button(onClick = { onConnect(input, tokenInput) }, enabled = input.isNotBlank() && tokenInput.isNotBlank()) {
-            Text("Collega collezione")
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 22.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                BoardGameMedallion(
+                    icon = MeepleVector,
+                    borderColor = bgColors.goldAccent,
+                    size = 56.dp,
+                    iconSize = 28.dp,
+                )
+                Text(
+                    text = "✦ BOARDGAMEGEEK",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        letterSpacing = 1.2.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    color = bgColors.goldAccent,
+                )
+                Text(
+                    text = "Collega la tua collezione BGG",
+                    style = MaterialTheme.typography.titleLarge,
+                    textAlign = TextAlign.Center,
+                )
+                BoardGameOrnamentDivider()
+                Text(
+                    "BGG richiede un token applicazione per accedere all'API. Non inserire la password del tuo account. " +
+                        "La collezione deve essere pubblica.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(4.dp))
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    label = { Text("Nome utente BGG") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = tokenInput,
+                    onValueChange = { tokenInput = it },
+                    label = { Text("Token applicazione BGG") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                TextButton(onClick = { uriHandler.openUri("https://boardgamegeek.com/applications") }) {
+                    Text("Ottieni un token su BoardGameGeek")
+                }
+                error?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+                Button(
+                    onClick = { onConnect(input, tokenInput) },
+                    enabled = input.isNotBlank() && tokenInput.isNotBlank(),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Collega collezione")
+                }
+            }
         }
     }
 }
@@ -379,7 +422,8 @@ private fun ExpansionDotFilterPill(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val isDark = MaterialTheme.boardGameColors.isDark
+    val bgColors = MaterialTheme.boardGameColors
+    val isDark = bgColors.isDark
     val newsDotColor = when {
         active -> Color(0xFFA5D6A7)
         count > 0 -> if (isDark) Color(0xFF81C784) else Color(0xFF2E7D32)
@@ -390,13 +434,33 @@ private fun ExpansionDotFilterPill(
         count > 0 -> if (isDark) Color(0xFF90CAF9) else Color(0xFF1976D2)
         else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
     }
-    val bgColor = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
-    val borderColor = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
-    val textColor = when {
-        active -> MaterialTheme.colorScheme.onPrimary
-        count > 0 -> MaterialTheme.colorScheme.onSurface
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    val bgColor by animateColorAsState(
+        targetValue = if (active) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
+        },
+        animationSpec = tween(durationMillis = 160),
+        label = "ExpDotPillBg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (active) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            bgColors.cardBorderSubtle
+        },
+        animationSpec = tween(durationMillis = 160),
+        label = "ExpDotPillBorder",
+    )
+    val textColor by animateColorAsState(
+        targetValue = when {
+            active -> MaterialTheme.colorScheme.onPrimary
+            count > 0 -> MaterialTheme.colorScheme.onSurface
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = tween(durationMillis = 160),
+        label = "ExpDotPillText",
+    )
 
     Surface(
         shape = CircleShape,
@@ -404,6 +468,7 @@ private fun ExpansionDotFilterPill(
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier
             .height(34.dp)
+            .clip(CircleShape)
             .semantics {
                 contentDescription = if (active) {
                     "Mostra tutti i giochi della collezione"
@@ -422,7 +487,7 @@ private fun ExpansionDotFilterPill(
             Surface(shape = CircleShape, color = preorderDotColor, modifier = Modifier.size(6.dp)) {}
             Text(
                 text = count.toString(),
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.tabularNumbers(),
                 fontWeight = FontWeight.Bold,
                 fontSize = 11.sp,
                 maxLines = 1,
@@ -432,7 +497,6 @@ private fun ExpansionDotFilterPill(
         }
     }
 }
-
 
 @Composable
 private fun BggCollectionGameGroup(
@@ -451,8 +515,12 @@ private fun BggCollectionGameGroup(
     onToggleExpansion: (ExpansionOwnership) -> Unit,
     onRetryExpansions: () -> Unit,
     onOpenExpansion: (IncomingItem) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         if (listing != null) {
             ListingCard(
                 item = listing,
@@ -488,9 +556,9 @@ private fun BggCollectionGameGroup(
                             customDescription = null,
                             lookupTitle = null,
                             bggSelectionKeys = emptyList(),
-                        )
+                        ),
                     )
-                }
+                },
             )
         }
 
@@ -523,13 +591,22 @@ private fun BggCollectionGameGroup(
                 )
             }
 
-            if (expandedSections.isNotEmpty()) {
+            AnimatedVisibility(
+                visible = expandedSections.isNotEmpty(),
+                enter = expandVertically(tween(200)) + fadeIn(tween(180)),
+                exit = shrinkVertically(tween(180)) + fadeOut(tween(140)),
+            ) {
                 when (val state = expansionState) {
-                    null, ExpansionLoadState.Loading -> Box(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                        contentAlignment = Alignment.Center,
+                    null, ExpansionLoadState.Loading -> Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                        repeat(2) {
+                            ShimmerBox(
+                                modifier = Modifier.weight(1f).height(46.dp),
+                                shape = RoundedCornerShape(12.dp),
+                            )
+                        }
                     }
 
                     is ExpansionLoadState.Error -> Surface(
@@ -587,17 +664,44 @@ private fun ExpansionPill(
     onClick: () -> Unit,
     onOpenExpansion: (IncomingItem) -> Unit,
 ) {
+    val bgColors = MaterialTheme.boardGameColors
     val displayIndicators = indicators.distinctBy { it.type }
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f)
+        },
+        animationSpec = tween(durationMillis = 160),
+        label = "ExpansionPillBg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            bgColors.cardBorderSubtle
+        },
+        animationSpec = tween(durationMillis = 160),
+        label = "ExpansionPillBorder",
+    )
+    val textColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = tween(durationMillis = 160),
+        label = "ExpansionPillText",
+    )
+
     Surface(
         modifier = modifier
             .height(34.dp)
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(12.dp),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(
-            1.dp,
-            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-        ),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp),
@@ -606,11 +710,11 @@ private fun ExpansionPill(
         ) {
             Text(
                 text = if (count == null) label else "$label ($count)",
-                style = MaterialTheme.typography.labelLarge,
-                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelLarge.tabularNumbers(),
+                color = textColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                textAlign = TextAlign.Center,
             )
             if (displayIndicators.isNotEmpty()) {
                 Spacer(Modifier.width(2.dp))
@@ -630,43 +734,50 @@ private fun ExpansionListColumn(
     modifier: Modifier = Modifier,
     onOpenExpansion: (IncomingItem) -> Unit,
 ) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-            .padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+    val bgColors = MaterialTheme.boardGameColors
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(
+            alpha = if (bgColors.isDark) 0.45f else 0.55f,
+        ),
+        border = BorderStroke(1.dp, bgColors.cardBorderSubtle),
     ) {
-        Text(title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-        if (expansions.isEmpty()) {
-            Text("Nessuna", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else {
-            val uriHandler = LocalUriHandler.current
-            expansions.forEach { expansion ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    expansionAvailabilityById[expansion.bggId]?.let { availability ->
-                        ExpansionAvailabilityDot(
-                            availability = availability,
-                            onClick = { onOpenExpansion(availability.item) },
+        Column(
+            modifier = Modifier.padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            if (expansions.isEmpty()) {
+                Text("Nessuna", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                val uriHandler = LocalUriHandler.current
+                expansions.forEach { expansion ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        expansionAvailabilityById[expansion.bggId]?.let { availability ->
+                            ExpansionAvailabilityDot(
+                                availability = availability,
+                                onClick = { onOpenExpansion(availability.item) },
+                            )
+                        }
+                        Text(
+                            text = expansion.name,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable {
+                                    uriHandler.openUri(
+                                        expansion.url ?: "https://boardgamegeek.com/boardgameexpansion/${expansion.bggId}",
+                                    )
+                                },
                         )
                     }
-                    Text(
-                        text = expansion.name,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable {
-                                uriHandler.openUri(
-                                    expansion.url ?: "https://boardgamegeek.com/boardgameexpansion/${expansion.bggId}",
-                                )
-                            },
-                    )
                 }
             }
         }
@@ -697,28 +808,23 @@ private fun BggCollectionCard(
     imageLookup: BoardGameImageLookup,
     onClick: () -> Unit,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick),
+    BoardGameCardFrame(
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier.size(76.dp).clip(RoundedCornerShape(16.dp)),
-            ) {
-                GameCover(
-                    imageUrl = game.imageUrl,
-                    title = game.name,
-                    bggId = game.bggId,
-                    imageLookup = imageLookup,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
+            GameCover(
+                imageUrl = game.imageUrl,
+                title = game.name,
+                bggId = game.bggId,
+                imageLookup = imageLookup,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.size(76.dp),
+            )
             Spacer(Modifier.width(12.dp))
             Column(
                 modifier = Modifier.weight(1f),
@@ -735,7 +841,7 @@ private fun BggCollectionCard(
                         if (game.isExpansionGame()) "Espansione" else "Gioco base",
                         game.yearPublished?.toString(),
                     ).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.tabularNumbers(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -763,7 +869,10 @@ private fun CollectionFooter(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                    ShimmerBox(
+                        modifier = Modifier.size(12.dp),
+                        shape = CircleShape,
+                    )
                     Text(
                         text = syncMessage ?: "Aggiornamento in corso...",
                         style = MaterialTheme.typography.labelSmall,
@@ -781,7 +890,7 @@ private fun CollectionFooter(
         ) {
             Text(
                 text = "BGG: ${formatTimestamp(updatedAt)}",
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.tabularNumbers(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             IconButton(onClick = onRefresh, enabled = !refreshing, modifier = Modifier.size(36.dp)) {
@@ -805,36 +914,146 @@ private fun CollectionFilterDialog(
     onReset: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Filtri") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val bgColors = MaterialTheme.boardGameColors
+    BoardGameDialogShell(
+        animationKey = "bgg_collection_filters",
+        onDismiss = onDismiss,
+        medallionIcon = Icons.Filled.Settings,
+        headerContent = {
+            Text(
+                text = "✦ COLLEZIONE BGG",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    letterSpacing = 1.2.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = bgColors.goldAccent,
+            )
+            Text(
+                text = "Filtri collezione",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        },
+        bodyContent = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                BoardGameOrnamentDivider()
                 FilterChip(
                     selected = showBaseGames,
                     onClick = { onShowBaseGamesChange(!showBaseGames) },
                     label = { Text("Giochi base posseduti") },
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 FilterChip(
                     selected = showExpansionPills,
                     onClick = { onShowExpansionPillsChange(!showExpansionPills) },
                     label = { Text("Sotto-pillole espansioni") },
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 FilterChip(
                     selected = onlyWithExpansionDot,
                     onClick = { onOnlyWithExpansionDotChange(!onlyWithExpansionDot) },
                     label = { Text("Solo con espansioni in lista") },
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Applica") } },
-        dismissButton = {
-            TextButton(
-                onClick = {
-                    onReset()
-                    onDismiss()
-                },
-            ) { Text("Azzera") }
+        footerContent = { dismissAnimated ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedButton(
+                    onClick = { dismissAnimated(onReset) },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Azzera")
+                }
+                Button(
+                    onClick = { dismissAnimated(null) },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Applica")
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun BggLogoutConfirmDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val bgColors = MaterialTheme.boardGameColors
+    BoardGameDialogShell(
+        animationKey = "bgg_logout",
+        onDismiss = onDismiss,
+        isErrorTone = true,
+        medallionIcon = Icons.AutoMirrored.Filled.ExitToApp,
+        headerContent = {
+            Text(
+                text = "✦ COLLEZIONE BGG",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    letterSpacing = 1.2.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = MaterialTheme.colorScheme.error,
+            )
+            Text(
+                text = "Disconnettere BGG?",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+        },
+        bodyContent = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                BoardGameOrnamentDivider(accentColor = bgColors.goldAccent)
+                Text(
+                    text = "Il nome utente e la copia locale della collezione verranno rimossi.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        },
+        footerContent = { dismissAnimated ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedButton(
+                    onClick = { dismissAnimated(null) },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Annulla")
+                }
+                Button(
+                    onClick = { dismissAnimated(onConfirm) },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Esci")
+                }
+            }
         },
     )
 }

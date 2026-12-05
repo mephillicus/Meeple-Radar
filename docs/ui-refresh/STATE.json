@@ -2,10 +2,10 @@
   "project": "MeepleRadar UI Refresh",
   "planDocument": "docs/ui-refresh/PLAN.md",
   "logDocument": "docs/ui-refresh/LOG.md",
-  "currentPhase": "PHASE_5",
+  "currentPhase": "COMPLETED",
   "awaitingUserConfirmation": false,
-  "lastUpdated": "2026-12-05T17:18:15+01:00",
-  "lastCommit": "pending-phase-4-commit",
+  "lastUpdated": "2026-12-05T17:20:40+01:00",
+  "lastCommit": "pending-phase-5-commit",
   "phases": {
     "PHASE_0": {
       "title": "Fondamenta Design System Boardgame",
@@ -35,13 +35,13 @@
       "title": "Stati Vuoti/Errore, Dialog, Drawer & Fogli",
       "status": "DONE",
       "completedAt": "2026-12-05T17:18:15+01:00",
-      "commit": "pending-phase-4-commit"
+      "commit": "55d1351"
     },
     "PHASE_5": {
       "title": "Collezione BGG (Miei) & Rifinitura Finale",
-      "status": "IN_PROGRESS",
-      "completedAt": null,
-      "commit": null
+      "status": "DONE",
+      "completedAt": "2026-12-05T17:20:40+01:00",
+      "commit": "pending-phase-5-commit"
     }
   }
 }
