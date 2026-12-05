@@ -37,9 +37,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -79,17 +76,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.launch
 import com.meepleradar.data.model.ListingBestPrice
 import com.meepleradar.data.model.Offer
 import com.meepleradar.data.model.Price
 import com.meepleradar.data.model.PriceHistoryEntry
+import com.meepleradar.ui.components.BoardGameCardFrame
+import com.meepleradar.ui.components.BoardGameOrnamentDivider
+import com.meepleradar.ui.components.ShimmerBox
 import com.meepleradar.ui.incoming.availabilityColor
 import com.meepleradar.ui.incoming.availabilityLabel
 import com.meepleradar.ui.incoming.offerPriceColor
 import com.meepleradar.ui.incoming.priceLabel
 import com.meepleradar.ui.theme.MeepleRadarTheme
 import com.meepleradar.ui.theme.boardGameColors
+import com.meepleradar.ui.theme.tabularNumbers
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
@@ -97,6 +97,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 private const val MIN_VISIBLE_PRICE_DROP_PCT = 5.0
 private val HISTORY_DATE_FORMATTER: DateTimeFormatter =
@@ -128,19 +129,24 @@ internal fun OfferRow(
         hasLowerPriceThanPrevious &&
         currentPrice <= bestPrice.minPrice + 0.005
 
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (priceColor == MaterialTheme.colorScheme.onSurfaceVariant) {
-                MaterialTheme.colorScheme.surface
-            } else {
-                priceColor.copy(alpha = 0.08f)
-            },
-        ),
-        border = BorderStroke(
-            1.dp,
-            if (priceColor == MaterialTheme.colorScheme.onSurfaceVariant) priceColor.copy(alpha = 0.25f) else priceColor,
-        ),
+    val isNeutralPrice = priceColor == MaterialTheme.colorScheme.onSurfaceVariant
+    val offerBorderColor = when {
+        isBestOffer -> MaterialTheme.colorScheme.tertiary.copy(alpha = if (bgColors.isDark) 0.72f else 0.62f)
+        !isNeutralPrice -> priceColor.copy(alpha = 0.55f)
+        else -> bgColors.cardBorderSubtle
+    }
+    val offerGlowColor = when {
+        isBestOffer -> MaterialTheme.colorScheme.tertiary.copy(alpha = if (bgColors.isDark) 0.16f else 0.09f)
+        !isNeutralPrice -> priceColor.copy(alpha = if (bgColors.isDark) 0.10f else 0.06f)
+        else -> null
+    }
+
+    BoardGameCardFrame(
+        shape = RoundedCornerShape(18.dp),
+        borderColor = offerBorderColor,
+        borderWidth = if (isBestOffer) 1.5.dp else 1.dp,
+        accentGlowColor = offerGlowColor,
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier
@@ -164,7 +170,7 @@ internal fun OfferRow(
                     if (isBestOffer) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.15f),
+                            color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f),
                         ) {
                             Text(
                                 text = "PREZZO MIGLIORE",
@@ -216,7 +222,7 @@ internal fun OfferRow(
                         if (hasLowerPriceThanPrevious) {
                             Text(
                                 text = formatMoney(previousPrice, bestPrice.currency ?: offer.price?.currency),
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodySmall.tabularNumbers(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textDecoration = TextDecoration.LineThrough,
                             )
@@ -228,7 +234,7 @@ internal fun OfferRow(
                             ) {
                                 Text(
                                     text = "-${pct.roundToInt()}%",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelSmall.tabularNumbers(),
                                     color = dropBadgeFg,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 10.sp,
@@ -240,7 +246,7 @@ internal fun OfferRow(
                 }
                 Text(
                     text = priceLabel(offer),
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleLarge.tabularNumbers(),
                     color = priceColor,
                     fontWeight = FontWeight.ExtraBold,
                 )
@@ -360,10 +366,8 @@ internal fun ExternalPriceCompareCard(
         }
     }
 
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    BoardGameCardFrame(
+        shape = RoundedCornerShape(20.dp),
         modifier = modifier
             .fillMaxWidth()
             .animateContentSize(
@@ -378,7 +382,7 @@ internal fun ExternalPriceCompareCard(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                text = "Confronta altrove",
+                text = "✦ Confronta altrove",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -536,24 +540,25 @@ private fun ExternalSiteResultsPanel(
 
             when (panelState) {
                 ExternalSitePanelState.Loading -> {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 12.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
+                            .padding(vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = accent,
-                        )
-                        Spacer(Modifier.width(10.dp))
                         Text(
                             text = "Estrazione offerte da ${site.label}…",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        repeat(2) {
+                            ShimmerBox(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(44.dp),
+                                shape = RoundedCornerShape(10.dp),
+                            )
+                        }
                     }
                 }
 
@@ -674,7 +679,7 @@ private fun ScrapedOfferRow(
                 item.price?.let { price ->
                     Text(
                         text = price,
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.titleSmall.tabularNumbers(),
                         fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -682,7 +687,7 @@ private fun ScrapedOfferRow(
                 item.originalPrice?.let { orig ->
                     Text(
                         text = orig,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.tabularNumbers(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textDecoration = TextDecoration.LineThrough,
                     )
@@ -836,29 +841,37 @@ private fun KeepaInlineChartSection(
 
         when (keepaState) {
             KeepaPanelState.Loading -> {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(110.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(110.dp),
                     ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = "Caricamento grafico Keepa…",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Box(
+                            modifier = Modifier.fillMaxSize().padding(8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            ShimmerBox(
+                                modifier = Modifier.fillMaxSize(),
+                                shape = RoundedCornerShape(8.dp),
+                            )
+                            Text(
+                                text = "Caricamento grafico Keepa…",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        repeat(3) {
+                            ShimmerBox(
+                                modifier = Modifier.width(68.dp).height(24.dp),
+                                shape = RoundedCornerShape(8.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -915,7 +928,7 @@ private fun KeepaInlineChartSection(
                                     ) {
                                         Text(
                                             text = "$label: $value",
-                                            style = MaterialTheme.typography.labelSmall,
+                                            style = MaterialTheme.typography.labelSmall.tabularNumbers(),
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onSurface,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -1259,10 +1272,8 @@ internal fun PriceHistoryCard(
         bestPrices.values.firstNotNullOfOrNull { it.currency } ?: pricedEntries.firstNotNullOfOrNull { it.currency }
     }
 
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    BoardGameCardFrame(
+        shape = RoundedCornerShape(20.dp),
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
@@ -1275,22 +1286,28 @@ internal fun PriceHistoryCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Storico prezzi",
+                    text = "✦ Storico prezzi",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 historicalMin?.let { min ->
-                    Text(
-                        text = "Min storico: ${formatMoney(min, minCurrency)}",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.tertiary,
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.14f),
+                    ) {
+                        Text(
+                            text = "Min storico: ${formatMoney(min, minCurrency)}",
+                            style = MaterialTheme.typography.labelSmall.tabularNumbers(),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            BoardGameOrnamentDivider()
 
             pricedEntries.forEachIndexed { index, entry ->
                 val storeName = storeNameByListingId[entry.listingId] ?: "Store #${entry.listingId}"
@@ -1305,9 +1322,9 @@ internal fun PriceHistoryCard(
                 ) {
                     Text(
                         text = dateLabel,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelMedium.tabularNumbers(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.width(44.dp),
+                        modifier = Modifier.width(46.dp),
                     )
                     Text(
                         text = storeName,
@@ -1319,7 +1336,7 @@ internal fun PriceHistoryCard(
                     )
                     Text(
                         text = formatMoney(priceValue, entry.currency),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.tabularNumbers(),
                         fontWeight = if (isMin || index == 0) FontWeight.Bold else FontWeight.Medium,
                         color = if (isMin) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
                     )
@@ -1373,10 +1390,8 @@ internal fun ManualProductForm(
         currency = content.manualProductCurrency ?: ""
     }
 
-    Card(
+    BoardGameCardFrame(
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
     ) {
         Column(
@@ -1442,15 +1457,19 @@ internal fun ManualProductForm(
             }
 
             if (content.isSavingToDb) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                     Text(
                         "Salvataggio in corso…",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    ShimmerBox(
+                        modifier = Modifier.fillMaxWidth().height(10.dp),
+                        shape = RoundedCornerShape(5.dp),
                     )
                 }
             }

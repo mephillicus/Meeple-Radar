@@ -1,5 +1,6 @@
 package com.meepleradar.ui.detail
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,13 +17,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -35,14 +34,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meepleradar.data.remote.BoardGameDetails
 import com.meepleradar.data.remote.BoardGameImageLookup
+import com.meepleradar.ui.components.AnimatedFavoriteIconButton
+import com.meepleradar.ui.components.BoardGameOrnamentDivider
 import com.meepleradar.ui.components.EmptyView
 import com.meepleradar.ui.components.ErrorView
+import com.meepleradar.ui.components.HeaderActionCapsule
+import com.meepleradar.ui.components.HeaderCountPill
 import com.meepleradar.ui.components.LoadingView
+import com.meepleradar.ui.components.ShimmerBox
 import com.meepleradar.ui.incoming.bestComparableEuroOffers
+import com.meepleradar.ui.theme.boardGameColors
 
 @Composable
 fun DetailScreen(
@@ -52,6 +59,7 @@ fun DetailScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val bgColors = MaterialTheme.boardGameColors
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -61,45 +69,68 @@ fun DetailScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.size(38.dp),
+                ) {
                     Surface(
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier.size(40.dp),
+                        color = bgColors.cardGradientTop,
+                        border = BorderStroke(1.dp, bgColors.cardBorderSubtle),
+                        shadowElevation = if (bgColors.isDark) 2.dp else 1.dp,
+                        modifier = Modifier.size(36.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Filled.ArrowBack,
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = "Indietro",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(18.dp),
                             )
                         }
                     }
                 }
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "Dettaglio Gioco",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
+                Spacer(Modifier.width(10.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        text = "✦ SCHEDA GIOCO",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 9.sp,
+                        letterSpacing = 1.2.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = bgColors.goldAccent,
+                    )
+                    Text(
+                        text = "Dettaglio Gioco",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                }
                 Spacer(Modifier.weight(1f))
                 (state as? DetailUiState.Content)?.let { content ->
-                    IconButton(onClick = { vm.toggleFavorite() }) {
-                        Icon(
-                            imageVector = if (content.isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                    HeaderActionCapsule {
+                        AnimatedFavoriteIconButton(
+                            isFavorite = content.isFavorite,
+                            onToggle = { vm.toggleFavorite() },
+                            modifier = Modifier.size(30.dp),
+                            iconSize = 17.dp,
                             contentDescription = if (content.isFavorite) "Rimuovi dai preferiti" else "Aggiungi ai preferiti",
-                            tint = if (content.isFavorite) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    }
-                    IconButton(onClick = { vm.ignore(onBack) }) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = "Ignora gioco",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        IconButton(
+                            onClick = { vm.ignore(onBack) },
+                            modifier = Modifier.size(30.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "Ignora gioco",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -153,7 +184,7 @@ private fun DetailContent(
     val bestOffers = remember(content.offers) { bestComparableEuroOffers(content.offers) }
 
     LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         content.actionError?.let { error ->
@@ -185,12 +216,25 @@ private fun DetailContent(
         }
 
         item {
-            Text(
-                text = "Offerte negli Store (${content.offers.size})",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.padding(top = 8.dp),
-            )
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                BoardGameOrnamentDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "Offerte negli Store",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.weight(1f),
+                    )
+                    HeaderCountPill(count = content.offers.size)
+                }
+            }
         }
 
         items(content.offers) { offer ->
@@ -234,9 +278,9 @@ private fun DetailContent(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         if (content.isUpdatingBggStats) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
+                            ShimmerBox(
+                                modifier = Modifier.size(width = 24.dp, height = 14.dp),
+                                shape = RoundedCornerShape(7.dp),
                             )
                             Spacer(Modifier.width(8.dp))
                             Text("Aggiornamento dati BGG…")

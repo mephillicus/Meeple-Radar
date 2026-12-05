@@ -1,5 +1,8 @@
 package com.meepleradar.ui.detail
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -8,15 +11,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -37,6 +38,11 @@ import androidx.compose.ui.unit.dp
 import com.meepleradar.data.model.Game
 import com.meepleradar.data.remote.BggLink
 import com.meepleradar.data.remote.BoardGameDetails
+import com.meepleradar.ui.components.BoardGameCardFrame
+import com.meepleradar.ui.components.BoardGameOrnamentDivider
+import com.meepleradar.ui.components.ShimmerBox
+import com.meepleradar.ui.theme.boardGameColors
+import com.meepleradar.ui.theme.tabularNumbers
 import java.util.Locale
 
 @Composable
@@ -48,18 +54,26 @@ internal fun BoardGameSpecs(
     onAddToDatabase: () -> Unit,
 ) {
     val uriHandler = LocalUriHandler.current
+    val bgColors = MaterialTheme.boardGameColors
     val details = content.boardGameDetails
     val game = content.item.game
     var showFullDescription by remember { mutableStateOf(false) }
     var isEditingBgg by remember { mutableStateOf(false) }
 
-    Card(
+    BoardGameCardFrame(
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+                .animateContentSize(
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow,
+                    ),
+                ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
@@ -67,8 +81,15 @@ internal fun BoardGameSpecs(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("Scheda BoardGameGeek", style = MaterialTheme.typography.titleLarge)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "✦ Scheda BoardGameGeek",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     IconButton(
                         onClick = { isEditingBgg = !isEditingBgg },
                         modifier = Modifier.size(32.dp),
@@ -76,7 +97,7 @@ internal fun BoardGameSpecs(
                         Icon(
                             imageVector = Icons.Filled.Edit,
                             contentDescription = if (isEditingBgg) "Chiudi modifica BGG" else "Modifica associazione BGG",
-                            tint = if (isEditingBgg) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                            tint = if (isEditingBgg) MaterialTheme.colorScheme.error else bgColors.goldAccent,
                             modifier = Modifier.size(16.dp),
                         )
                     }
@@ -92,15 +113,29 @@ internal fun BoardGameSpecs(
             }
 
             if (content.isLoadingDetails) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Text(
-                        "Caricamento dettagli BGG…",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    repeat(2) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            repeat(3) {
+                                ShimmerBox(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                )
+                            }
+                        }
+                    }
+                    ShimmerBox(
+                        modifier = Modifier.fillMaxWidth(0.75f).height(14.dp),
+                        shape = RoundedCornerShape(7.dp),
+                    )
+                    ShimmerBox(
+                        modifier = Modifier.fillMaxWidth().height(14.dp),
+                        shape = RoundedCornerShape(7.dp),
                     )
                 }
             } else if (details == null) {
@@ -151,7 +186,7 @@ internal fun BoardGameSpecs(
                         .toString()
                         .trim()
                     if (plainText.isNotBlank()) {
-                        HorizontalDivider()
+                        BoardGameOrnamentDivider()
                         Text(
                             text = "Descrizione",
                             style = MaterialTheme.typography.labelSmall,
@@ -196,34 +231,44 @@ internal fun SeriesCard(content: DetailUiState.Content) {
 
     if (!content.isLoadingSeries && !hasData) return
 
-    Card(
+    BoardGameCardFrame(
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+                .animateContentSize(
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow,
+                    ),
+                ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Espansioni e serie", style = MaterialTheme.typography.titleLarge)
+            Text(
+                text = "✦ Espansioni e serie",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
 
             if (content.isLoadingSeries) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Text(
-                        "Caricamento espansioni e serie…",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ShimmerBox(
+                        modifier = Modifier.fillMaxWidth().height(38.dp),
+                        shape = RoundedCornerShape(10.dp),
+                    )
+                    ShimmerBox(
+                        modifier = Modifier.fillMaxWidth(0.85f).height(38.dp),
+                        shape = RoundedCornerShape(10.dp),
                     )
                 }
             } else if (series != null) {
                 if (series.expansions.isNotEmpty()) {
                     Text(
                         text = "Espansioni (${series.expansions.size})",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.tabularNumbers(),
                         color = MaterialTheme.colorScheme.primary,
                     )
                     BggLinkList(links = series.expansions, onOpen = { url -> uriHandler.openUri(url) })
@@ -240,7 +285,7 @@ internal fun SeriesCard(content: DetailUiState.Content) {
 
                 if (series.siblings.isNotEmpty()) {
                     if (series.bases.isNotEmpty()) {
-                        HorizontalDivider()
+                        BoardGameOrnamentDivider()
                     }
                     Text(
                         text = "Altre espansioni della serie",
@@ -256,14 +301,19 @@ internal fun SeriesCard(content: DetailUiState.Content) {
 
 @Composable
 internal fun BggLinkList(links: List<BggLink>, onOpen: (String) -> Unit) {
+    val bgColors = MaterialTheme.boardGameColors
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         links.forEach { link ->
             val hasUrl = !link.url.isNullOrBlank()
             Surface(
                 shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant,
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(
+                    alpha = if (bgColors.isDark) 0.55f else 0.7f,
+                ),
+                border = BorderStroke(1.dp, bgColors.cardBorderSubtle),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
                     .then(
                         if (hasUrl) {
                             Modifier.clickable { onOpen(link.url) }
@@ -281,13 +331,14 @@ internal fun BggLinkList(links: List<BggLink>, onOpen: (String) -> Unit) {
                         text = link.name,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f),
                     )
                     if (hasUrl) {
                         Text(
                             text = "↗",
                             style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }
@@ -299,6 +350,7 @@ internal fun BggLinkList(links: List<BggLink>, onOpen: (String) -> Unit) {
 
 @Composable
 internal fun SpecQuickGrid(game: Game?, details: BoardGameDetails?) {
+    val bgColors = MaterialTheme.boardGameColors
     val bggId = details?.bggId ?: game?.bggId
     val rating = game?.bggRating
     val rank = game?.bggRank
@@ -315,12 +367,12 @@ internal fun SpecQuickGrid(game: Game?, details: BoardGameDetails?) {
 
     val chips = buildList {
         bggId?.let { add("ID BGG" to "#$it") }
-        rating?.let { add("Voto" to "⭐ %.1f".format(Locale.US, it)) }
-        rank?.let { add("Classifica" to "🏆 #$it") }
-        players?.let { add("Giocatori" to "👥 $it") }
-        time?.let { add("Durata" to "⏱️ $it") }
-        age?.let { add("Età" to "🔞 $it") }
-        year?.let { add("Anno" to "📅 $it") }
+        rating?.let { add("Voto" to "★ %.1f".format(Locale.US, it)) }
+        rank?.let { add("Classifica" to "#$it") }
+        players?.let { add("Giocatori" to it) }
+        time?.let { add("Durata" to it) }
+        age?.let { add("Età" to it) }
+        year?.let { add("Anno" to "$it") }
     }
 
     if (chips.isNotEmpty()) {
@@ -333,11 +385,14 @@ internal fun SpecQuickGrid(game: Game?, details: BoardGameDetails?) {
                     rowChips.forEach { (label, value) ->
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(
+                                alpha = if (bgColors.isDark) 0.55f else 0.7f,
+                            ),
+                            border = BorderStroke(1.dp, bgColors.cardBorderSubtle),
                             modifier = Modifier.weight(1f),
                         ) {
                             Column(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 Text(
@@ -347,9 +402,9 @@ internal fun SpecQuickGrid(game: Game?, details: BoardGameDetails?) {
                                 )
                                 Text(
                                     text = value,
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.bodyMedium.tabularNumbers(),
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    color = if (label == "Voto") bgColors.goldAccent else MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                 )
                             }
@@ -362,7 +417,7 @@ internal fun SpecQuickGrid(game: Game?, details: BoardGameDetails?) {
                     }
                 }
             }
-            HorizontalDivider(modifier = Modifier.padding(top = 4.dp))
+            BoardGameOrnamentDivider(modifier = Modifier.padding(top = 4.dp))
         }
     }
 }
