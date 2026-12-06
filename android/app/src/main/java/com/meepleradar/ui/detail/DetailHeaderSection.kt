@@ -8,12 +8,15 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.meepleradar.data.model.IncomingItem
 import com.meepleradar.data.remote.BoardGameImageLookup
+import com.meepleradar.ui.components.BlockVector
 import com.meepleradar.ui.components.BoardGameCardFrame
 import com.meepleradar.ui.components.BoardGameOrnamentDivider
 import com.meepleradar.ui.components.GameCover
@@ -47,7 +51,12 @@ import com.meepleradar.ui.theme.boardGameColors
 import com.meepleradar.ui.theme.tabularNumbers
 
 @Composable
-internal fun DetailHeader(content: DetailUiState.Content, imageLookup: BoardGameImageLookup) {
+internal fun DetailHeader(
+    content: DetailUiState.Content,
+    imageLookup: BoardGameImageLookup,
+    onToggleFavorite: () -> Unit,
+    onIgnore: () -> Unit,
+) {
     val uriHandler = LocalUriHandler.current
     val bgColors = MaterialTheme.boardGameColors
     val game = content.item.game
@@ -175,8 +184,109 @@ internal fun DetailHeader(content: DetailUiState.Content, imageLookup: BoardGame
                 }
             }
 
+            BoardGameOrnamentDivider()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (content.isFavorite) {
+                        bgColors.favoriteContainer
+                    } else {
+                        bgColors.topBarPillBg.copy(alpha = if (bgColors.isDark) 0.85f else 0.96f)
+                    },
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (content.isFavorite) {
+                            bgColors.favoriteBorder.copy(alpha = 0.65f)
+                        } else {
+                            bgColors.cardBorderSubtle
+                        },
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(38.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = onToggleFavorite),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    ) {
+                        Icon(
+                            imageVector = if (content.isFavorite) {
+                                Icons.Filled.Favorite
+                            } else {
+                                Icons.Filled.FavoriteBorder
+                            },
+                            contentDescription = if (content.isFavorite) {
+                                "Rimuovi dai preferiti"
+                            } else {
+                                "Aggiungi ai preferiti"
+                            },
+                            tint = if (content.isFavorite) {
+                                bgColors.favoriteBorder
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = if (content.isFavorite) "Nei preferiti" else "Preferito",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = if (content.isFavorite) {
+                                bgColors.favoriteContent
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.errorContainer.copy(
+                        alpha = if (bgColors.isDark) 0.38f else 0.45f,
+                    ),
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.error.copy(alpha = 0.45f),
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(38.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = onIgnore),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    ) {
+                        Icon(
+                            imageVector = BlockVector,
+                            contentDescription = "Ignora gioco",
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = "Ignora gioco",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.error,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+
             if (content.offers.isNotEmpty()) {
-                BoardGameOrnamentDivider()
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(

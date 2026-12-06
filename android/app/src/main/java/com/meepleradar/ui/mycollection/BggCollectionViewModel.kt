@@ -82,6 +82,13 @@ enum class ExpansionOwnership {
     NOT_OWNED,
 }
 
+enum class CollectionSortOption(val label: String) {
+    EXPANSIONS_FIRST("Esp. in store"),
+    TITLE_ASC("A–Z"),
+    RATING_DESC("Voto"),
+    YEAR_DESC("Anno"),
+}
+
 class BggCollectionViewModel(
     private val api: BggCollectionApi,
     private val store: BggCollectionStore,
@@ -113,6 +120,8 @@ class BggCollectionViewModel(
     val showBaseGames: StateFlow<Boolean> = _showBaseGames.asStateFlow()
     private val _showExpansionPills = MutableStateFlow(true)
     val showExpansionPills: StateFlow<Boolean> = _showExpansionPills.asStateFlow()
+    private val _sortOption = MutableStateFlow(CollectionSortOption.EXPANSIONS_FIRST)
+    val sortOption: StateFlow<CollectionSortOption> = _sortOption.asStateFlow()
     private var cachedApiToken: String? = cached?.apiToken
     private var cachedExpansions: List<BggExpansion> = cached?.expansions.orEmpty()
     private var expansionsLoaded = cached?.expansionsLoaded == true
@@ -181,10 +190,15 @@ class BggCollectionViewModel(
         _showExpansionPills.value = show
     }
 
+    fun setSortOption(option: CollectionSortOption) {
+        _sortOption.value = option
+    }
+
     fun resetFilters() {
         _showBaseGames.value = true
         _showExpansionPills.value = true
         _onlyWithExpansionDot.value = false
+        _sortOption.value = CollectionSortOption.EXPANSIONS_FIRST
     }
 
     fun logout() {
@@ -196,6 +210,7 @@ class BggCollectionViewModel(
         _showBaseGames.value = true
         _showExpansionPills.value = true
         _onlyWithExpansionDot.value = false
+        _sortOption.value = CollectionSortOption.EXPANSIONS_FIRST
         _state.value = BggCollectionUiState.Setup()
     }
 
@@ -205,6 +220,23 @@ class BggCollectionViewModel(
         val next = if (ownership in open) open - ownership else open + ownership
         _state.value = current.copy(expandedSections = current.expandedSections + (gameId to next))
         if (next.isNotEmpty() && current.expansionsByGame[gameId] == null) loadExpansions(gameId)
+    }
+
+    fun toggleGameExpansions(
+        gameId: Int,
+        defaultOwnership: ExpansionOwnership = ExpansionOwnership.NOT_OWNED,
+    ) {
+        val current = _state.value as? BggCollectionUiState.Content ?: return
+        val open = current.expandedSections[gameId].orEmpty()
+        val next = if (open.isNotEmpty()) emptySet() else setOf(defaultOwnership)
+        _state.value = current.copy(expandedSections = current.expandedSections + (gameId to next))
+        if (next.isNotEmpty() && current.expansionsByGame[gameId] == null) loadExpansions(gameId)
+    }
+
+    fun selectExpansionTab(gameId: Int, ownership: ExpansionOwnership) {
+        val current = _state.value as? BggCollectionUiState.Content ?: return
+        _state.value = current.copy(expandedSections = current.expandedSections + (gameId to setOf(ownership)))
+        if (current.expansionsByGame[gameId] == null) loadExpansions(gameId)
     }
 
     fun retryExpansions(gameId: Int) {

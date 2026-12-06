@@ -426,4 +426,36 @@ class BggCollectionViewModelTest {
         assertEquals(1, updated.gamesWithAvailableExpansionsCount)
         assertEquals(ExpansionAvailabilityType.NEWS, updated.expansionAvailabilityById[309116]?.type)
     }
+
+    @Test
+    fun `ordinamento e toggle drawer espansioni aggiornano lo stato`() = runTest(dispatcher) {
+        val base = game.copy(bggId = 42, name = "Ark Nova")
+        val cachedExpansions = listOf(
+            BggExpansion(501, "Marine Worlds", 42, "https://boardgamegeek.com/boardgameexpansion/501"),
+        )
+        val store = FakeStore(
+            CachedBggCollection("username", listOf(base), 123L, "token", cachedExpansions, true),
+        )
+        val viewModel = BggCollectionViewModel(FakeApi(Result.success(listOf(base))), store, FakeListingRepository())
+        advanceUntilIdle()
+
+        assertEquals(CollectionSortOption.EXPANSIONS_FIRST, viewModel.sortOption.value)
+        viewModel.setSortOption(CollectionSortOption.RATING_DESC)
+        assertEquals(CollectionSortOption.RATING_DESC, viewModel.sortOption.value)
+
+        viewModel.toggleGameExpansions(base.bggId, ExpansionOwnership.NOT_OWNED)
+        var content = viewModel.state.value as BggCollectionUiState.Content
+        assertEquals(setOf(ExpansionOwnership.NOT_OWNED), content.expandedSections[base.bggId])
+
+        viewModel.selectExpansionTab(base.bggId, ExpansionOwnership.OWNED)
+        content = viewModel.state.value as BggCollectionUiState.Content
+        assertEquals(setOf(ExpansionOwnership.OWNED), content.expandedSections[base.bggId])
+
+        viewModel.toggleGameExpansions(base.bggId, ExpansionOwnership.NOT_OWNED)
+        content = viewModel.state.value as BggCollectionUiState.Content
+        assertTrue(content.expandedSections[base.bggId].orEmpty().isEmpty())
+
+        viewModel.resetFilters()
+        assertEquals(CollectionSortOption.EXPANSIONS_FIRST, viewModel.sortOption.value)
+    }
 }

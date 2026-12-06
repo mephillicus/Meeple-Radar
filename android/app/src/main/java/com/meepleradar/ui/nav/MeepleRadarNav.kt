@@ -156,12 +156,18 @@ fun MeepleRadarNav(
         },
     )
     val unreadAlertCount by alertsVm.unreadCount.collectAsStateWithLifecycle()
+    val expansionHighlightIndex by container.expansionHighlightTracker.indexFlow.collectAsStateWithLifecycle()
+    val myCollectionState by myCollectionVm.state.collectAsStateWithLifecycle()
     var showAlertsSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         alertsVm.refresh()
         alertsVm.refreshDiagnostics()
         favoritesVm.refreshIfNeeded()
+    }
+
+    LaunchedEffect(myCollectionState) {
+        container.expansionHighlightTracker.refreshAsync()
     }
 
     LaunchedEffect(pendingDetailKey) {
@@ -525,6 +531,7 @@ fun MeepleRadarNav(
                                 },
                                 alertsVm = alertsVm,
                                 onOpenAlertItem = { itemKey -> navController.navigate(detailRoute(itemKey)) },
+                                relationOf = expansionHighlightIndex::resolveRelation,
                             )
 
                             ROUTE_NEWS -> NewsScreen(
@@ -534,6 +541,7 @@ fun MeepleRadarNav(
                                 unreadAlertCount = unreadAlertCount,
                                 alertsVm = alertsVm,
                                 onOpenAlertItem = { itemKey -> navController.navigate(detailRoute(itemKey)) },
+                                relationOf = expansionHighlightIndex::resolveRelation,
                             )
 
                             ROUTE_PREORDERS -> PreordersScreen(
@@ -543,6 +551,7 @@ fun MeepleRadarNav(
                                 unreadAlertCount = unreadAlertCount,
                                 alertsVm = alertsVm,
                                 onOpenAlertItem = { itemKey -> navController.navigate(detailRoute(itemKey)) },
+                                relationOf = expansionHighlightIndex::resolveRelation,
                             )
 
                             ROUTE_FAVORITES -> FavoritesScreen(
@@ -554,6 +563,7 @@ fun MeepleRadarNav(
                                     alertsVm.refresh()
                                     showAlertsSheet = true
                                 },
+                                relationOf = expansionHighlightIndex::resolveRelation,
                             )
 
                             ROUTE_MY_COLLECTION -> MyCollectionScreen(

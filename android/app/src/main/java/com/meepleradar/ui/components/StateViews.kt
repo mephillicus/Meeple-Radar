@@ -29,6 +29,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -246,9 +247,9 @@ fun CompactSearchBar(
     val isActive = isFocused || query.isNotEmpty()
     val borderColor by animateColorAsState(
         targetValue = if (isFocused) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.78f)
+            bgColors.goldAccent.copy(alpha = 0.85f)
         } else if (query.isNotEmpty()) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.50f)
         } else {
             bgColors.cardBorderSubtle
         },
@@ -256,7 +257,7 @@ fun CompactSearchBar(
         label = "SearchBarBorder",
     )
     val containerColor by animateColorAsState(
-        targetValue = if (isFocused) bgColors.cardGradientTop else MaterialTheme.colorScheme.surface,
+        targetValue = if (isFocused) bgColors.cardGradientTop else bgColors.topBarInsetFieldBg,
         animationSpec = tween(durationMillis = 180),
         label = "SearchBarContainer",
     )
@@ -270,7 +271,7 @@ fun CompactSearchBar(
         label = "SearchIconTint",
     )
     val elevation by animateDpAsState(
-        targetValue = if (isFocused) 4.dp else 1.dp,
+        targetValue = if (isFocused) 4.dp else 0.dp,
         animationSpec = tween(durationMillis = 180),
         label = "SearchBarElevation",
     )
@@ -739,6 +740,81 @@ fun EmptyView(message: String, modifier: Modifier = Modifier) {
     }
 }
 
+@Composable
+fun BoardGameTopBarPanel(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val bgColors = MaterialTheme.boardGameColors
+    val shape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = shape,
+        color = Color.Transparent,
+        shadowElevation = if (bgColors.isDark) 6.dp else 3.dp,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(bgColors.cardGradientTop, bgColors.cardGradientBottom),
+                    ),
+                ),
+        ) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(bgColors.heroGlowPrimary, Color.Transparent),
+                            center = Offset(70f, 10f),
+                            radius = 520f,
+                        ),
+                    ),
+            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                bgColors.heroGlowGold.copy(alpha = if (bgColors.isDark) 0.14f else 0.10f),
+                                Color.Transparent,
+                            ),
+                            center = Offset(900f, 0f),
+                            radius = 440f,
+                        ),
+                    ),
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 4.dp),
+                content = content,
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(1.5.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                Color.Transparent,
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                                bgColors.goldAccent.copy(alpha = 0.78f),
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                                Color.Transparent,
+                            ),
+                        ),
+                    ),
+            )
+        }
+    }
+}
+
 @Suppress("UNUSED_PARAMETER")
 @Composable
 fun ScreenHeader(
@@ -852,14 +928,14 @@ fun HeaderActionCapsule(
         targetValue = if (highlighted) {
             MaterialTheme.colorScheme.primaryContainer
         } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
+            bgColors.topBarPillBg.copy(alpha = if (bgColors.isDark) 0.92f else 0.96f)
         },
         animationSpec = tween(durationMillis = 180),
         label = "HeaderActionCapsuleBg",
     )
     val borderColor by animateColorAsState(
         targetValue = if (highlighted) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
         } else {
             bgColors.cardBorderSubtle
         },
@@ -895,7 +971,7 @@ fun EnglishFilterPill(
         targetValue = if (hideEnglish) {
             MaterialTheme.colorScheme.primary
         } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
+            bgColors.topBarPillBg.copy(alpha = if (bgColors.isDark) 0.92f else 0.96f)
         },
         animationSpec = tween(durationMillis = 180),
         label = "EnglishPillBg",
@@ -958,7 +1034,7 @@ fun UnseenFilterPill(
         targetValue = if (hideSeen) {
             MaterialTheme.colorScheme.primary
         } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
+            bgColors.topBarPillBg.copy(alpha = if (bgColors.isDark) 0.92f else 0.96f)
         },
         animationSpec = tween(durationMillis = 180),
         label = "UnseenPillBg",
@@ -967,7 +1043,7 @@ fun UnseenFilterPill(
         targetValue = if (hideSeen) {
             MaterialTheme.colorScheme.primary
         } else if (unseenCount > 0) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
         } else {
             bgColors.cardBorderSubtle
         },
@@ -1034,7 +1110,7 @@ fun MarkAllSeenButton(
     val bgColors = MaterialTheme.boardGameColors
     Surface(
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+        color = bgColors.topBarPillBg.copy(alpha = if (bgColors.isDark) 0.92f else 0.96f),
         border = BorderStroke(1.dp, bgColors.cardBorderSubtle),
         modifier = modifier
             .size(34.dp)

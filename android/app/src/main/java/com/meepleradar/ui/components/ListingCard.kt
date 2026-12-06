@@ -1,9 +1,12 @@
 package com.meepleradar.ui.components
 
 import android.content.res.Configuration
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,12 +17,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -40,6 +41,7 @@ import com.meepleradar.data.model.Offer
 import com.meepleradar.data.model.Price
 import com.meepleradar.data.model.availabilityStatus
 import com.meepleradar.data.remote.BoardGameImageLookup
+import com.meepleradar.data.repo.ListingRelationKind
 import com.meepleradar.ui.incoming.availabilityColor
 import com.meepleradar.ui.incoming.bestPriceLabel
 import com.meepleradar.ui.incoming.bestPricedOffer
@@ -54,17 +56,17 @@ import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ListingCard(
     item: IncomingItem,
     isFavorite: Boolean,
     onOpen: () -> Unit,
     onToggleFavorite: () -> Unit,
-    onIgnore: () -> Unit,
     imageLookup: BoardGameImageLookup,
     modifier: Modifier = Modifier,
+    relation: ListingRelationKind = ListingRelationKind.NONE,
     showFavoriteAction: Boolean = true,
-    showIgnoreAction: Boolean = true,
 ) {
     val bgColors = MaterialTheme.boardGameColors
     val bestOfferForDisplay = bestPricedOffer(item.offers)
@@ -75,7 +77,16 @@ fun ListingCard(
 
     val cardBorderColor = when {
         maxPriceDropPct != null -> MaterialTheme.colorScheme.tertiary.copy(
-            alpha = if (bgColors.isDark) 0.55f else 0.45f,
+            alpha = if (bgColors.isDark) 0.58f else 0.48f,
+        )
+        relation == ListingRelationKind.OWNED_EXPANSION -> bgColors.ownedExpansionBorder.copy(
+            alpha = if (bgColors.isDark) 0.62f else 0.52f,
+        )
+        relation == ListingRelationKind.FAVORITE_EXPANSION -> bgColors.favoriteExpansionBorder.copy(
+            alpha = if (bgColors.isDark) 0.62f else 0.52f,
+        )
+        isFavorite -> bgColors.favoriteBorder.copy(
+            alpha = if (bgColors.isDark) 0.58f else 0.48f,
         )
         !item.isSeen -> bgColors.goldAccent.copy(
             alpha = if (bgColors.isDark) 0.48f else 0.40f,
@@ -85,6 +96,15 @@ fun ListingCard(
     val cardGlowColor = when {
         maxPriceDropPct != null -> MaterialTheme.colorScheme.tertiary.copy(
             alpha = if (bgColors.isDark) 0.14f else 0.08f,
+        )
+        relation == ListingRelationKind.OWNED_EXPANSION -> bgColors.ownedExpansionBorder.copy(
+            alpha = if (bgColors.isDark) 0.14f else 0.08f,
+        )
+        relation == ListingRelationKind.FAVORITE_EXPANSION -> bgColors.favoriteExpansionBorder.copy(
+            alpha = if (bgColors.isDark) 0.14f else 0.08f,
+        )
+        isFavorite -> bgColors.favoriteBorder.copy(
+            alpha = if (bgColors.isDark) 0.13f else 0.08f,
         )
         !item.isSeen -> bgColors.goldAccent.copy(
             alpha = if (bgColors.isDark) 0.11f else 0.07f,
@@ -154,11 +174,22 @@ fun ListingCard(
                     }
                 }
 
-                if (item.shouldShowReprintBadge()) {
-                    ReprintBadge(reprintDate = item.reprintDate)
+                val showReprint = item.shouldShowReprintBadge()
+                if (showReprint || relation != ListingRelationKind.NONE) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (showReprint) {
+                            ReprintBadge(reprintDate = item.reprintDate)
+                        }
+                        if (relation != ListingRelationKind.NONE) {
+                            RelationBadge(relation = relation)
+                        }
+                    }
                 }
 
-                // Price, Price-Drop Badge, Rating Badge, and Small Action Buttons (Favorite & Ignore)
+                // Price, Price-Drop Badge, Rating Badge, and Favorite Heart
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -187,26 +218,12 @@ fun ListingCard(
                             iconSize = 16.dp,
                         )
                     }
-
-                    if (showIgnoreAction) {
-                        IconButton(
-                            onClick = onIgnore,
-                            modifier = Modifier.size(28.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = "Ignora",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(14.dp),
-                            )
-                        }
-                    }
                 }
             }
 
             Spacer(Modifier.width(8.dp))
 
-            // Right Column: Shopping Cart + Sources (without "Fonte")
+            // Right Column: Shopping Cart + Sources
             Column(
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -277,6 +294,54 @@ fun ListingCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+fun RelationBadge(
+    relation: ListingRelationKind,
+    modifier: Modifier = Modifier,
+) {
+    if (relation == ListingRelationKind.NONE) return
+    val bgColors = MaterialTheme.boardGameColors
+    val container = when (relation) {
+        ListingRelationKind.OWNED_EXPANSION -> bgColors.ownedExpansionContainer
+        ListingRelationKind.FAVORITE_EXPANSION -> bgColors.favoriteExpansionContainer
+        ListingRelationKind.NONE -> return
+    }
+    val border = when (relation) {
+        ListingRelationKind.OWNED_EXPANSION -> bgColors.ownedExpansionBorder
+        ListingRelationKind.FAVORITE_EXPANSION -> bgColors.favoriteExpansionBorder
+        ListingRelationKind.NONE -> return
+    }
+    val content = when (relation) {
+        ListingRelationKind.OWNED_EXPANSION -> bgColors.ownedExpansionContent
+        ListingRelationKind.FAVORITE_EXPANSION -> bgColors.favoriteExpansionContent
+        ListingRelationKind.NONE -> return
+    }
+    val label = when (relation) {
+        ListingRelationKind.OWNED_EXPANSION -> "+ Per la tua collezione"
+        ListingRelationKind.FAVORITE_EXPANSION -> "+ Esp. Preferito"
+        ListingRelationKind.NONE -> return
+    }
+
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(7.dp),
+        color = container,
+        border = BorderStroke(0.75.dp, border.copy(alpha = 0.5f)),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontSize = 10.sp,
+            color = content,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+        )
     }
 }
 
@@ -415,9 +480,9 @@ private fun ListingCardPreview() {
                 ListingCard(
                     item = sampleItem,
                     isFavorite = true,
+                    relation = ListingRelationKind.OWNED_EXPANSION,
                     onOpen = {},
                     onToggleFavorite = {},
-                    onIgnore = {},
                     imageLookup = PreviewImageLookup,
                 )
             }

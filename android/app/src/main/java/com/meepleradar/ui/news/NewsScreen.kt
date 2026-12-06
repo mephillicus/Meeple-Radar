@@ -45,8 +45,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meepleradar.data.model.AvailabilityStatus
 import com.meepleradar.data.model.IncomingItem
 import com.meepleradar.data.remote.BoardGameImageLookup
+import com.meepleradar.data.repo.ListingRelationKind
 import com.meepleradar.ui.alerts.AlertsViewModel
 import com.meepleradar.ui.components.AlphabetFastScroller
+import com.meepleradar.ui.components.BoardGameTopBarPanel
 import com.meepleradar.ui.components.CompactSearchBar
 import com.meepleradar.ui.components.EmptyView
 import com.meepleradar.ui.components.EnglishFilterPill
@@ -79,6 +81,7 @@ fun NewsScreen(
     unreadAlertCount: Int = 0,
     alertsVm: AlertsViewModel? = null,
     onOpenAlertItem: ((String) -> Unit)? = null,
+    relationOf: (IncomingItem) -> ListingRelationKind = { ListingRelationKind.NONE },
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val isRefreshing by vm.isRefreshing.collectAsStateWithLifecycle()
@@ -116,21 +119,22 @@ fun NewsScreen(
                 (selSources != null && selSources.size < sources.size) ||
                 selectedAvailability.size < AvailabilityStatus.entries.size
 
-            ScreenHeader(
-                title = "Novità",
-                onRefresh = { vm.refresh(showLoadingState = state !is NewsUiState.Content) },
-                countBadge = (state as? NewsUiState.Content)?.items?.size,
-                trailingContent = {
-                    val bgColors = MaterialTheme.boardGameColors
-                    val newBg by animateColorAsState(
-                        targetValue = if (showOnlyNewlyAdded) {
-                            MaterialTheme.colorScheme.tertiary
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
-                        },
-                        animationSpec = tween(180),
-                        label = "NewsNewPillBg",
-                    )
+            BoardGameTopBarPanel {
+                ScreenHeader(
+                    title = "Novità",
+                    onRefresh = { vm.refresh(showLoadingState = state !is NewsUiState.Content) },
+                    countBadge = (state as? NewsUiState.Content)?.items?.size,
+                    trailingContent = {
+                        val bgColors = MaterialTheme.boardGameColors
+                        val newBg by animateColorAsState(
+                            targetValue = if (showOnlyNewlyAdded) {
+                                MaterialTheme.colorScheme.tertiary
+                            } else {
+                                bgColors.topBarPillBg.copy(alpha = if (bgColors.isDark) 0.92f else 0.96f)
+                            },
+                            animationSpec = tween(180),
+                            label = "NewsNewPillBg",
+                        )
                     val newBorder by animateColorAsState(
                         targetValue = if (showOnlyNewlyAdded) {
                             MaterialTheme.colorScheme.tertiary
@@ -222,6 +226,7 @@ fun NewsScreen(
                     }
                 },
             )
+            }
 
             if (syncProgress is SyncProgressState.Progress) {
                 SyncProgressCard(progress = syncProgress as SyncProgressState.Progress)
@@ -257,9 +262,9 @@ fun NewsScreen(
                                     ListingCard(
                                         item = item,
                                         isFavorite = item.key in current.favorites,
+                                        relation = relationOf(item),
                                         onOpen = { onOpen(item) },
                                         onToggleFavorite = { vm.toggleFavorite(item) },
-                                        onIgnore = { vm.ignore(item) },
                                         imageLookup = imageLookup,
                                         modifier = Modifier.animateItem(),
                                     )

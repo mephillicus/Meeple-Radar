@@ -3,10 +3,12 @@ package com.meepleradar
 import android.content.Context
 import com.meepleradar.data.local.AndroidCacheMaintenance
 import com.meepleradar.data.local.CacheMaintenance
+import com.meepleradar.data.local.FavoriteExpansionsStore
 import com.meepleradar.data.local.NotificationPreferencesStore
 import com.meepleradar.data.local.RoomLocalCacheStore
 import com.meepleradar.data.local.SharedPreferencesBggCollectionStore
 import com.meepleradar.data.local.SharedPreferencesBggSelectionStore
+import com.meepleradar.data.local.SharedPreferencesFavoriteExpansionsStore
 import com.meepleradar.data.local.SharedPreferencesFavoriteStore
 import com.meepleradar.data.local.SharedPreferencesLocalCacheStore
 import com.meepleradar.data.local.SharedPreferencesNotificationPreferencesStore
@@ -22,6 +24,7 @@ import com.meepleradar.data.remote.OkHttpTransport
 import com.meepleradar.data.remote.SupabaseApi
 import com.meepleradar.data.remote.SupabaseRestApi
 import com.meepleradar.data.repo.DefaultListingRepository
+import com.meepleradar.data.repo.ExpansionHighlightTracker
 import com.meepleradar.data.repo.ListingRepository
 import com.meepleradar.notifications.SyncWorkScheduler
 import java.io.File
@@ -58,6 +61,7 @@ class AppContainer(context: Context) {
     )
     val bggSelectionStore = SharedPreferencesBggSelectionStore(appContext)
     val bggCollectionStore = SharedPreferencesBggCollectionStore(appContext, json)
+    val favoriteExpansionsStore: FavoriteExpansionsStore = SharedPreferencesFavoriteExpansionsStore(appContext, json)
     val bggCollectionApi: BggCollectionApi = BggXmlCollectionApi(transport)
     val notificationPreferencesStore: NotificationPreferencesStore =
         SharedPreferencesNotificationPreferencesStore(appContext)
@@ -82,6 +86,13 @@ class AppContainer(context: Context) {
         ),
         bggCollectionStore = bggCollectionStore,
         seenStore = SharedPreferencesSeenStore(appContext),
+    )
+
+    val expansionHighlightTracker: ExpansionHighlightTracker = ExpansionHighlightTracker(
+        repository = repository,
+        bggCollectionStore = bggCollectionStore,
+        bggCollectionApi = bggCollectionApi,
+        favoriteExpansionsStore = favoriteExpansionsStore,
     )
 
     private companion object {

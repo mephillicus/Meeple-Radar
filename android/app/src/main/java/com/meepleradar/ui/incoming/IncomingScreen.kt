@@ -40,8 +40,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meepleradar.data.model.AvailabilityStatus
 import com.meepleradar.data.model.IncomingItem
 import com.meepleradar.data.remote.BoardGameImageLookup
+import com.meepleradar.data.repo.ListingRelationKind
 import com.meepleradar.ui.alerts.AlertsViewModel
 import com.meepleradar.ui.components.AlphabetFastScroller
+import com.meepleradar.ui.components.BoardGameTopBarPanel
 import com.meepleradar.ui.components.CompactSearchBar
 import com.meepleradar.ui.components.EmptyView
 import com.meepleradar.ui.components.EnglishFilterPill
@@ -77,6 +79,7 @@ fun IncomingScreen(
     onOpenAlerts: (() -> Unit)? = null,
     alertsVm: AlertsViewModel? = null,
     onOpenAlertItem: ((String) -> Unit)? = null,
+    relationOf: (IncomingItem) -> ListingRelationKind = { ListingRelationKind.NONE },
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val isRefreshing by vm.isRefreshing.collectAsStateWithLifecycle()
@@ -116,7 +119,8 @@ fun IncomingScreen(
                 (selSources != null && selSources.size < sources.size) ||
                 selectedAvailability.size < AvailabilityStatus.entries.size
 
-            ScreenHeader(
+            BoardGameTopBarPanel {
+                ScreenHeader(
                 title = "Lista",
                 onRefresh = { vm.refresh(showLoadingState = state !is IncomingUiState.Content) },
                 titleContent = {
@@ -241,6 +245,7 @@ fun IncomingScreen(
                     }
                 },
             )
+            }
 
             if (syncProgress is SyncProgressState.Progress) {
                 SyncProgressCard(progress = syncProgress as SyncProgressState.Progress)
@@ -281,9 +286,9 @@ fun IncomingScreen(
                                     ListingCard(
                                         item = item,
                                         isFavorite = item.key in current.favorites,
+                                        relation = relationOf(item),
                                         onOpen = { onOpen(item) },
                                         onToggleFavorite = { vm.toggleFavorite(item) },
-                                        onIgnore = { vm.ignore(item) },
                                         imageLookup = imageLookup,
                                         modifier = Modifier.animateItem(),
                                     )

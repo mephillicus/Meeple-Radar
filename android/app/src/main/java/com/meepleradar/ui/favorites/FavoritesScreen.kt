@@ -47,7 +47,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meepleradar.data.model.IncomingItem
 import com.meepleradar.data.remote.BoardGameImageLookup
+import com.meepleradar.data.repo.ListingRelationKind
 import com.meepleradar.ui.components.BlockVector
+import com.meepleradar.ui.components.BoardGameTopBarPanel
 import com.meepleradar.ui.components.CompactSearchBar
 import com.meepleradar.ui.components.EmptyView
 import com.meepleradar.ui.components.ErrorView
@@ -70,6 +72,7 @@ fun FavoritesScreen(
     modifier: Modifier = Modifier,
     unreadAlertCount: Int = 0,
     onOpenAlerts: (() -> Unit)? = null,
+    relationOf: (IncomingItem) -> ListingRelationKind = { ListingRelationKind.NONE },
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val isRefreshing by vm.isRefreshing.collectAsStateWithLifecycle()
@@ -86,57 +89,59 @@ fun FavoritesScreen(
         contentWindowInsets = ScreenContentInsets,
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            ScreenHeader(
-                title = "Preferiti",
-                onRefresh = { vm.refresh(showLoadingState = false, forceRefresh = true) },
-                countBadge = (state as? IncomingUiState.Content)?.items?.size,
-                trailingContent = {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (onOpenAlerts != null) {
-                            AlertsCountPill(
-                                count = unreadAlertCount,
-                                onClick = onOpenAlerts,
-                            )
-                        }
-
-                        IgnoredCountPill(
-                            count = ignoredItems.size,
-                            onClick = { showIgnoredSheet = true },
-                        )
-                    }
-                },
-            )
-
-            CompactSearchBar(
-                query = searchQuery,
-                placeholder = "Cerca nei preferiti...",
-                onQueryChange = vm::setSearchQuery,
-                trailingContent = {
-                    HeaderActionCapsule(height = 40.dp) {
-                        IconButton(
-                            onClick = { vm.refresh(showLoadingState = false, forceRefresh = true) },
-                            modifier = Modifier.size(30.dp),
+            BoardGameTopBarPanel {
+                ScreenHeader(
+                    title = "Preferiti",
+                    onRefresh = { vm.refresh(showLoadingState = false, forceRefresh = true) },
+                    countBadge = (state as? IncomingUiState.Content)?.items?.size,
+                    trailingContent = {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Refresh,
-                                contentDescription = "Aggiorna preferiti",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(15.dp),
+                            if (onOpenAlerts != null) {
+                                AlertsCountPill(
+                                    count = unreadAlertCount,
+                                    onClick = onOpenAlerts,
+                                )
+                            }
+
+                            IgnoredCountPill(
+                                count = ignoredItems.size,
+                                onClick = { showIgnoredSheet = true },
                             )
                         }
-                    }
-                },
-            )
+                    },
+                )
+
+                CompactSearchBar(
+                    query = searchQuery,
+                    placeholder = "Cerca nei preferiti...",
+                    onQueryChange = vm::setSearchQuery,
+                    trailingContent = {
+                        HeaderActionCapsule(height = 40.dp) {
+                            IconButton(
+                                onClick = { vm.refresh(showLoadingState = false, forceRefresh = true) },
+                                modifier = Modifier.size(30.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Refresh,
+                                    contentDescription = "Aggiorna preferiti",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                            }
+                        }
+                    },
+                )
+            }
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
-                    .padding(bottom = 6.dp),
+                    .padding(top = 6.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 FavoriteAvailabilityFilter.entries.forEach { filter ->
@@ -192,9 +197,9 @@ fun FavoritesScreen(
                                 ListingCard(
                                     item = item,
                                     isFavorite = true,
+                                    relation = relationOf(item),
                                     onOpen = { onOpen(item) },
                                     onToggleFavorite = { vm.toggleFavorite(item) },
-                                    onIgnore = { vm.ignore(item) },
                                     imageLookup = imageLookup,
                                     modifier = Modifier.animateItem(),
                                 )
@@ -228,7 +233,7 @@ private fun AlertsCountPill(
         targetValue = if (hasUnread) {
             MaterialTheme.colorScheme.primaryContainer
         } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
+            bgColors.topBarPillBg.copy(alpha = if (bgColors.isDark) 0.92f else 0.96f)
         },
         animationSpec = tween(180),
         label = "AlertsPillBg",
@@ -292,7 +297,7 @@ private fun IgnoredCountPill(
     val bgColors = MaterialTheme.boardGameColors
     Surface(
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+        color = bgColors.topBarPillBg.copy(alpha = if (bgColors.isDark) 0.92f else 0.96f),
         border = BorderStroke(1.dp, bgColors.cardBorderSubtle),
         modifier = modifier
             .height(34.dp)

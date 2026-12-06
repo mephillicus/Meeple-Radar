@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,11 +39,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meepleradar.data.remote.BoardGameDetails
 import com.meepleradar.data.remote.BoardGameImageLookup
-import com.meepleradar.ui.components.AnimatedFavoriteIconButton
 import com.meepleradar.ui.components.BoardGameOrnamentDivider
+import com.meepleradar.ui.components.BoardGameTopBarPanel
 import com.meepleradar.ui.components.EmptyView
 import com.meepleradar.ui.components.ErrorView
-import com.meepleradar.ui.components.HeaderActionCapsule
 import com.meepleradar.ui.components.HeaderCountPill
 import com.meepleradar.ui.components.LoadingView
 import com.meepleradar.ui.components.ShimmerBox
@@ -66,71 +64,50 @@ fun DetailScreen(
         contentWindowInsets = WindowInsets.safeDrawing,
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier.size(38.dp),
+            BoardGameTopBarPanel {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = bgColors.cardGradientTop,
-                        border = BorderStroke(1.dp, bgColors.cardBorderSubtle),
-                        shadowElevation = if (bgColors.isDark) 2.dp else 1.dp,
-                        modifier = Modifier.size(36.dp),
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.size(38.dp),
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Indietro",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(18.dp),
-                            )
+                        Surface(
+                            shape = CircleShape,
+                            color = bgColors.topBarPillBg,
+                            border = BorderStroke(1.dp, bgColors.cardBorderSubtle),
+                            shadowElevation = if (bgColors.isDark) 2.dp else 1.dp,
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Indietro",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
                     }
-                }
-                Spacer(Modifier.width(10.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text(
-                        text = "✦ SCHEDA GIOCO",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontSize = 9.sp,
-                        letterSpacing = 1.2.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = bgColors.goldAccent,
-                    )
-                    Text(
-                        text = "Dettaglio Gioco",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                (state as? DetailUiState.Content)?.let { content ->
-                    HeaderActionCapsule {
-                        AnimatedFavoriteIconButton(
-                            isFavorite = content.isFavorite,
-                            onToggle = { vm.toggleFavorite() },
-                            modifier = Modifier.size(30.dp),
-                            iconSize = 17.dp,
-                            contentDescription = if (content.isFavorite) "Rimuovi dai preferiti" else "Aggiungi ai preferiti",
+                    Spacer(Modifier.width(10.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text(
+                            text = "✦ SCHEDA GIOCO",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 9.sp,
+                            letterSpacing = 1.2.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = bgColors.goldAccent,
                         )
-                        IconButton(
-                            onClick = { vm.ignore(onBack) },
-                            modifier = Modifier.size(30.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = "Ignora gioco",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
+                        Text(
+                            text = "Dettaglio Gioco",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
                     }
                 }
             }
@@ -148,6 +125,8 @@ fun DetailScreen(
                 is DetailUiState.Content -> DetailContent(
                     content = current,
                     imageLookup = imageLookup,
+                    onToggleFavorite = vm::toggleFavorite,
+                    onIgnore = { vm.ignore(onBack) },
                     onSelectBggCandidate = vm::selectBggCandidate,
                     onRemoveManualBggSelection = vm::removeManualBggSelection,
                     onSearchBggCandidates = vm::searchBggCandidates,
@@ -166,6 +145,8 @@ fun DetailScreen(
 private fun DetailContent(
     content: DetailUiState.Content,
     imageLookup: BoardGameImageLookup,
+    onToggleFavorite: () -> Unit,
+    onIgnore: () -> Unit,
     onSelectBggCandidate: (BoardGameDetails) -> Unit,
     onRemoveManualBggSelection: () -> Unit,
     onSearchBggCandidates: (String) -> Unit,
@@ -198,7 +179,12 @@ private fun DetailContent(
         }
 
         item {
-            DetailHeader(content, imageLookup)
+            DetailHeader(
+                content = content,
+                imageLookup = imageLookup,
+                onToggleFavorite = onToggleFavorite,
+                onIgnore = onIgnore,
+            )
         }
 
         item {
