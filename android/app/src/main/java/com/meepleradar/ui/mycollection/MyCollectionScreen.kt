@@ -380,6 +380,7 @@ fun MyCollectionScreen(
                                             onToggleFavorite = { vm.toggleFavorite(game.bggId) },
                                             showExpansionPills = showExpansionPills,
                                             ownedExpansionIds = ownedExpansionIds,
+                                            listingsByBggId = current.listingsByBggId,
                                             expansionAvailabilityById = current.expansionAvailabilityById,
                                             expansionState = current.expansionsByGame[game.bggId],
                                             expandedSections = current.expandedSections[game.bggId].orEmpty(),
@@ -661,6 +662,7 @@ private fun CollectionShelfCard(
     onToggleFavorite: () -> Unit,
     showExpansionPills: Boolean,
     ownedExpansionIds: Set<Int>,
+    listingsByBggId: Map<Int, IncomingItem>,
     expansionAvailabilityById: Map<Int, ExpansionAvailability>,
     expansionState: ExpansionLoadState?,
     expandedSections: Set<ExpansionOwnership>,
@@ -673,10 +675,21 @@ private fun CollectionShelfCard(
     val bgColors = MaterialTheme.boardGameColors
     val expansions = (expansionState as? ExpansionLoadState.Loaded)?.items.orEmpty()
     val ownedExpansions = remember(expansions, ownedExpansionIds) {
-        expansions.filter { it.bggId in ownedExpansionIds }
+        expansions
+            .filter { it.bggId in ownedExpansionIds }
+            .sortedBy { it.name.lowercase(Locale.ROOT) }
     }
-    val notOwnedExpansions = remember(expansions, ownedExpansionIds) {
-        expansions.filterNot { it.bggId in ownedExpansionIds }
+    val notOwnedExpansions = remember(
+        expansions,
+        ownedExpansionIds,
+        expansionAvailabilityById,
+        listingsByBggId,
+    ) {
+        sortExpansionsForDrawer(
+            expansions = expansions.filterNot { it.bggId in ownedExpansionIds },
+            expansionAvailabilityById = expansionAvailabilityById,
+            listingsByBggId = listingsByBggId,
+        )
     }
     val notOwnedAvailabilities = remember(notOwnedExpansions, expansionAvailabilityById) {
         notOwnedExpansions.mapNotNull { expansionAvailabilityById[it.bggId] }
@@ -1026,6 +1039,11 @@ private fun CollectionShelfCard(
                                                 } else {
                                                     null
                                                 },
+                                                storeListing = if (activeTab == ExpansionOwnership.NOT_OWNED) {
+                                                    listingsByBggId[expansion.bggId]
+                                                } else {
+                                                    null
+                                                },
                                                 onOpenExpansion = onOpenExpansion,
                                             )
                                         }
@@ -1127,32 +1145,60 @@ private fun ExpansionSwitcherTab(
     }
 }
 
+internal fun sortExpansionsForDrawer(
+    expansions: List<BggLink>,
+    expansionAvailabilityById: Map<Int, ExpansionAvailability>,
+    listingsByBggId: Map<Int, IncomingItem>,
+): List<BggLink> =
+    expansions.sortedWith(
+        compareBy<BggLink> { expansion ->
+            val availability = expansionAvailabilityById[expansion.bggId]
+            val storeListing = availability?.item ?: listingsByBggId[expansion.bggId]
+            when {
+                availability?.type == ExpansionAvailabilityType.NEWS -> 0
+                availability?.type == ExpansionAvailabilityType.PREORDER -> 1
+                storeListing != null -> 2
+                else -> 3
+            }
+        }.thenByDescending { expansion ->
+            val storeListing = expansionAvailabilityById[expansion.bggId]?.item
+                ?: listingsByBggId[expansion.bggId]
+            storeListing?.offers
+                ?.mapNotNull { it.priceDropPct }
+                ?.filter { it >= 5.0 }
+                ?.maxOrNull()
+                ?: 0.0
+        }.thenBy { it.name.lowercase(Locale.ROOT) },
+    )
+
 @Composable
 private fun FullWidthExpansionRow(
     expansion: BggLink,
     availability: ExpansionAvailability?,
+    storeListing: IncomingItem?,
     onOpenExpansion: (IncomingItem) -> Unit,
 ) {
     val bgColors = MaterialTheme.boardGameColors
     val uriHandler = LocalUriHandler.current
     val isDark = bgColors.isDark
+    val resolvedItem = availability?.item ?: storeListing
 
-    val rowBg = if (availability != null) {
-        when (availability.type) {
+    val rowBg = when {
+        availability != null -> when (availability.type) {
             ExpansionAvailabilityType.NEWS -> if (isDark) Color(0xFF14532D).copy(alpha = 0.55f) else Color(0xFFDCFCE7).copy(alpha = 0.65f)
             ExpansionAvailabilityType.PREORDER -> if (isDark) Color(0xFF1E3A8A).copy(alpha = 0.55f) else Color(0xFFDBEAFE).copy(alpha = 0.65f)
         }
-    } else {
-        bgColors.topBarInsetFieldBg.copy(alpha = 0.75f)
+        storeListing != null -> bgColors.ownedExpansionContainer.copy(alpha = if (isDark) 0.55f else 0.72f)
+        else -> bgColors.topBarInsetFieldBg.copy(alpha = 0.75f)
     }
 
-    val rowBorder = if (availability != null) {
-        when (availability.type) {
+    val rowBorder = when {
+        availability != null -> when (availability.type) {
             ExpansionAvailabilityType.NEWS -> if (isDark) Color(0xFF4ADE80).copy(alpha = 0.45f) else Color(0xFF16A34A).copy(alpha = 0.40f)
             ExpansionAvailabilityType.PREORDER -> if (isDark) Color(0xFF60A5FA).copy(alpha = 0.45f) else Color(0xFF2563EB).copy(alpha = 0.40f)
         }
-    } else {
-        bgColors.cardBorderSubtle.copy(alpha = 0.7f)
+        storeListing != null -> bgColors.ownedExpansionBorder.copy(alpha = if (isDark) 0.50f else 0.42f)
+        else -> bgColors.cardBorderSubtle.copy(alpha = 0.7f)
     }
 
     Surface(
@@ -1163,8 +1209,8 @@ private fun FullWidthExpansionRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .clickable {
-                if (availability != null) {
-                    onOpenExpansion(availability.item)
+                if (resolvedItem != null) {
+                    onOpenExpansion(resolvedItem)
                 } else {
                     uriHandler.openUri(
                         expansion.url ?: "https://boardgamegeek.com/boardgameexpansion/${expansion.bggId}",
@@ -1177,10 +1223,13 @@ private fun FullWidthExpansionRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (availability != null) {
-                val dotColor = when (availability.type) {
-                    ExpansionAvailabilityType.NEWS -> if (isDark) Color(0xFF81C784) else Color(0xFF2E7D32)
-                    ExpansionAvailabilityType.PREORDER -> if (isDark) Color(0xFF90CAF9) else Color(0xFF1976D2)
+            if (resolvedItem != null) {
+                val dotColor = when {
+                    availability?.type == ExpansionAvailabilityType.NEWS ->
+                        if (isDark) Color(0xFF81C784) else Color(0xFF2E7D32)
+                    availability?.type == ExpansionAvailabilityType.PREORDER ->
+                        if (isDark) Color(0xFF90CAF9) else Color(0xFF1976D2)
+                    else -> bgColors.ownedExpansionBorder
                 }
                 Surface(shape = CircleShape, color = dotColor, modifier = Modifier.size(8.dp)) {}
             }
@@ -1188,20 +1237,26 @@ private fun FullWidthExpansionRow(
             Text(
                 text = expansion.name,
                 style = MaterialTheme.typography.bodySmall,
-                fontWeight = if (availability != null) FontWeight.SemiBold else FontWeight.Normal,
+                fontWeight = if (resolvedItem != null) FontWeight.SemiBold else FontWeight.Normal,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
 
-            if (availability != null) {
-                val tag = when (availability.type) {
+            if (resolvedItem != null) {
+                val tag = when (availability?.type) {
                     ExpansionAvailabilityType.NEWS -> "Novità"
                     ExpansionAvailabilityType.PREORDER -> "Preordine"
+                    null -> "In store"
                 }
-                val priceText = bestPriceLabel(availability.item.offers)
+                val priceText = bestPriceLabel(resolvedItem.offers)
                 val pillText = if (priceText != "N/D") "$tag · $priceText" else tag
+                val accentColor = if (availability != null) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    bgColors.ownedExpansionContent
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -1210,14 +1265,14 @@ private fun FullWidthExpansionRow(
                         text = pillText,
                         style = MaterialTheme.typography.labelSmall.tabularNumbers(),
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = accentColor,
                         maxLines = 1,
                         softWrap = false,
                     )
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = accentColor,
                         modifier = Modifier.size(15.dp),
                     )
                 }

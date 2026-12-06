@@ -9,8 +9,11 @@ import com.meepleradar.data.model.Game
 import com.meepleradar.data.model.GameSavePreview
 import com.meepleradar.data.model.IncomingItem
 import com.meepleradar.data.model.ItemKind
+import com.meepleradar.data.model.Offer
+import com.meepleradar.data.model.Price
 import com.meepleradar.data.model.Source
 import com.meepleradar.data.remote.BggCollectionApi
+import com.meepleradar.data.remote.BggLink
 import com.meepleradar.data.repo.ListingRepository
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
@@ -457,5 +460,60 @@ class BggCollectionViewModelTest {
 
         viewModel.resetFilters()
         assertEquals(CollectionSortOption.EXPANSIONS_FIRST, viewModel.sortOption.value)
+    }
+
+    @Test
+    fun `sortExpansionsForDrawer mette in cima le espansioni presenti in store prima dell ordine alfabetico`() {
+        val alphaNotInStore = BggLink(1, "Alpha Expansion", null)
+        val deltaNotInStore = BggLink(2, "Delta Expansion", null)
+        val zetaInStore = BggLink(3, "Zeta Expansion", null)
+        val omegaInStoreDiscount = BggLink(4, "Omega Expansion", null)
+        val betaPreorder = BggLink(5, "Beta Preorder", null)
+        val gammaNews = BggLink(6, "Gamma News", null)
+
+        fun item(bggId: Int, title: String, dropPct: Double? = null) = IncomingItem(
+            key = "game:$bggId",
+            title = title,
+            imageUrl = null,
+            releaseDate = null,
+            kind = ItemKind.NEW_UNDATED,
+            game = Game(bggId.toLong(), title, "boardgameexpansion", bggId, null, null, null),
+            offers = listOf(
+                Offer(
+                    sourceId = "s1",
+                    sourceName = "Store",
+                    price = Price(19.90, "EUR"),
+                    url = "https://example.com/$bggId",
+                    availability = "Disponibile",
+                    releaseDate = null,
+                    listingId = bggId.toLong(),
+                    priceDropPct = dropPct,
+                ),
+            ),
+        )
+
+        val newsItem = item(6, "Gamma News")
+        val preorderItem = item(5, "Beta Preorder")
+        val zetaItem = item(3, "Zeta Expansion")
+        val omegaItem = item(4, "Omega Expansion", dropPct = 15.0)
+
+        val sorted = sortExpansionsForDrawer(
+            expansions = listOf(alphaNotInStore, betaPreorder, deltaNotInStore, gammaNews, omegaInStoreDiscount, zetaInStore),
+            expansionAvailabilityById = mapOf(
+                6 to ExpansionAvailability(newsItem, ExpansionAvailabilityType.NEWS),
+                5 to ExpansionAvailability(preorderItem, ExpansionAvailabilityType.PREORDER),
+            ),
+            listingsByBggId = mapOf(
+                3 to zetaItem,
+                4 to omegaItem,
+                5 to preorderItem,
+                6 to newsItem,
+            ),
+        )
+
+        assertEquals(
+            listOf(6, 5, 4, 3, 1, 2),
+            sorted.map { it.bggId },
+        )
     }
 }
