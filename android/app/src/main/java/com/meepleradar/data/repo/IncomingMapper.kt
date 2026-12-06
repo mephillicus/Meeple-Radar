@@ -67,7 +67,7 @@ fun buildIncomingItems(
             val reprintDate = futureStoreReprintDate
                 ?: groupListings.mapNotNull { it.reprintDate }.minOrNull()
                 ?: product?.reprintDate
-            val offers = groupListings.map { listing ->
+            val listingOffers = groupListings.map { listing ->
                 Offer(
                     sourceId = listing.sourceId,
                     sourceName = sources[listing.sourceId]?.name ?: listing.sourceId,
@@ -83,7 +83,11 @@ fun buildIncomingItems(
                     priceDropPct = priceDropsByListingId[listing.id],
                     reprintDate = listing.reprintDate ?: reprintDate,
                 )
-            } + listOfNotNull(product?.publisherOffer(releaseDate, reprintDate))
+            }
+            val existingUrls = listingOffers.mapTo(mutableSetOf()) { normalizeOfferUrl(it.url) }
+            val offers = listingOffers + listOfNotNull(
+                product?.publisherOffer(releaseDate, reprintDate, existingUrls),
+            )
             val customDescription = product?.description?.takeIf { it.isNotBlank() }
                 ?: game?.description?.takeIf { it.isNotBlank() }
                 ?: groupListings.firstNotNullOfOrNull { it.description?.takeIf(String::isNotBlank) }
@@ -153,8 +157,48 @@ internal fun isWithin24Hours(firstSeenAtStr: String?, today: LocalDate): Boolean
     }.getOrDefault(false)
 }
 
-private fun Product.publisherOffer(releaseDate: LocalDate?, reprintDate: LocalDate? = null): Offer? {
+private val NON_PUBLISHER_HOSTS = setOf(
+    "boardgamegeek.com",
+    "bgg.cc",
+    "houseofgames.it",
+    "dungeondice.it",
+    "boardhousestore.com",
+    "uplay.it",
+    "magicmerchant.it",
+    "giochisulnostrotavolo.it",
+)
+
+private val GENERIC_PUBLISHER_TOKENS = setOf(
+    "games",
+    "game",
+    "giochi",
+    "gioco",
+    "studio",
+    "studios",
+    "edizioni",
+    "edizione",
+    "italia",
+    "italy",
+    "store",
+    "shop",
+    "board",
+    "boardgame",
+    "boardgames",
+    "entertainment",
+    "publishing",
+    "press",
+)
+
+private fun normalizeOfferUrl(url: String): String =
+    url.trim().trimEnd('/').lowercase(java.util.Locale.ROOT)
+
+private fun Product.publisherOffer(
+    releaseDate: LocalDate?,
+    reprintDate: LocalDate? = null,
+    existingListingUrls: Set<String> = emptySet(),
+): Offer? {
     val offerUrl = url ?: return null
+    if (normalizeOfferUrl(offerUrl) in existingListingUrls) return null
     val offerPrice = price ?: return null
     val offerCurrency = currency?.takeIf(String::isNotBlank) ?: return null
     val offerPublisher = publisher?.trim()?.takeIf(String::isNotEmpty) ?: return null
@@ -164,10 +208,10 @@ private fun Product.publisherOffer(releaseDate: LocalDate?, reprintDate: LocalDa
     } catch (_: java.net.URISyntaxException) {
         null
     }?.removePrefix("www.")?.lowercase(java.util.Locale.ROOT) ?: return null
-    if (host == "boardgamegeek.com" || host.endsWith(".boardgamegeek.com") || host == "bgg.cc") return null
+    if (host in NON_PUBLISHER_HOSTS || host.endsWith(".boardgamegeek.com")) return null
     val publisherTokens = offerPublisher.lowercase(java.util.Locale.ROOT)
         .split(Regex("[^\\p{L}\\p{N}]+"))
-        .filter { it.length >= 4 }
+        .filter { it.length >= 4 && it !in GENERIC_PUBLISHER_TOKENS }
     if (publisherTokens.none { token -> host.contains(token) }) return null
     return Offer(
         sourceId = "product:$id",

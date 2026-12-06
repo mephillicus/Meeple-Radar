@@ -323,6 +323,61 @@ class IncomingMapperTest {
     }
 
     @Test
+    fun `non duplica offerta publisher se URL gia presente tra i listing`() {
+        val product = Product(
+            id = 10,
+            title = "The Old King's Crown",
+            imageUrl = null,
+            releaseDate = null,
+            url = "https://www.ghenosgames.com/it/prodotto/the-old-kings-crown/",
+            price = 84.9,
+            currency = "EUR",
+            publisher = "GHENOS GAMES",
+        )
+        val ghenosListing = listing(id = 1, sourceId = "ghenos", title = "The Old King's Crown", price = 84.9)
+            .copy(
+                productId = product.id,
+                url = "https://www.ghenosgames.com/it/prodotto/the-old-kings-crown",
+            )
+        val items = buildIncomingItems(
+            listings = listOf(ghenosListing),
+            games = emptyMap(),
+            sources = sources("ghenos"),
+            ignoredKeys = emptySet(),
+            today = today,
+            products = mapOf(product.id to product),
+        )
+        assertEquals(1, items.single().offers.size)
+        assertEquals("Store ghenos", items.single().offers.single().sourceName)
+    }
+
+    @Test
+    fun `non scambia houseofgames per sito del publisher tramite token generico games`() {
+        val product = Product(
+            id = 2212,
+            title = "THE OLD KING'S CROWN",
+            imageUrl = null,
+            releaseDate = null,
+            url = "https://www.houseofgames.it/giochi-da-tavolo-tutte-le-nuove-uscite-di-novembre-2026/",
+            price = 84.9,
+            currency = "EUR",
+            publisher = "GHENOS GAMES",
+        )
+        val boardhouseListing = listing(id = 1, sourceId = "boardhouse", title = "The Old King's Crown", price = 76.5)
+            .copy(productId = product.id)
+        val items = buildIncomingItems(
+            listings = listOf(boardhouseListing),
+            games = emptyMap(),
+            sources = sources("boardhouse"),
+            ignoredKeys = emptySet(),
+            today = today,
+            products = mapOf(product.id to product),
+        )
+        assertEquals(1, items.single().offers.size)
+        assertEquals("Store boardhouse", items.single().offers.single().sourceName)
+    }
+
+    @Test
     fun `non mostra un link BGG come offerta del publisher`() {
         val product = Product(
             id = 10,
